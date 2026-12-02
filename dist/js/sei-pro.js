@@ -1,4 +1,4 @@
-var actionTest = 'ondblclick="removeCacheGroupTable(this)"';
+var actionTest = 'data-spro-dblclick="removeCacheGroupTable"';
 var totalSecondsTest = 0;
 var totalSecondsTestText = '';
 var timerTest;
@@ -10,6 +10,14 @@ var arvoreDropzone = false;
 var contentW = false;
 var pathArvore = typeof isNewSEI !== 'undefined' && isNewSEI ? '/infra_js/arvore/24/' : '/infra_js/arvore/';
 var elemCheckbox = typeof isNewSEI !== 'undefined' && isNewSEI ? '.infraCheckboxInput' : '.infraCheckbox';
+// isNewSEI vem do sei-functions-pro.js, que na tela de Controle de Processos costuma chegar DEPOIS deste arquivo:
+// avaliado so no carregamento, o seletor ficava '.infraCheckbox' no SEI 4/5, onde os processos marcaveis
+// usam '.infraCheckboxInput', e "Enviar documentos em processos", "Abrir em nova aba" e a troca de tipo
+// em lote nao achavam nenhum processo marcado. Por isso e resolvido na hora do uso.
+function getElemCheckboxPro() {
+    elemCheckbox = typeof isNewSEI !== 'undefined' && isNewSEI ? '.infraCheckboxInput' : '.infraCheckbox';
+    return elemCheckbox;
+}
 const objProcessosUnidadePro = typeof getProcessoUnidadePro !== 'undefined' ? getProcessoUnidadePro(false, true) : false;
 const arrayProcessosUnidadePro = typeof getProcessoUnidadePro !== 'undefined' ? getProcessoUnidadePro() : false;
 
@@ -19,25 +27,6 @@ function setTimeTest() {
     var minutes = Math.floor((totalSecondsTest % (60 * 60)) / 60);
     var seconds = Math.floor(totalSecondsTest % 60);
     totalSecondsTestText = pad(hours,2)+':'+pad(minutes,2)+':'+pad(seconds,2);
-}
-// On load, called to load the auth2 library and API client library.
-function handleClientLoadPro(TimeOut = 3000) {
-    if (TimeOut <= 0) { return; }
-    if ((typeof spreadsheetIdProjetos_Pro !== 'undefined' || typeof spreadsheetIdFormularios_Pro !== 'undefined' || typeof spreadsheetIdSyncProcessos_Pro !== 'undefined') && typeof gapi !== 'undefined' && typeof initClientPro !== 'undefined') { 
-        gapi.load('client:auth2', initClientPro);
-    } else if (
-            (typeof spreadsheetIdProjetos_Pro !== 'undefined' && spreadsheetIdProjetos_Pro === false) || 
-            (typeof spreadsheetIdFormularios_Pro !== 'undefined' && spreadsheetIdFormularios_Pro === false) ||
-            (typeof spreadsheetIdSyncProcessos_Pro !== 'undefined' && spreadsheetIdSyncProcessos_Pro === false)
-        ) {
-        console.log('notConfig handleClientLoadPro'); 
-        return;
-    } else {
-        setTimeout(function(){ 
-            handleClientLoadPro(TimeOut - 100); 
-            if(typeof verifyConfigValue !== 'undefined' && verifyConfigValue('debugpage'))console.log('Reload handleClientLoadPro'); 
-        }, 500);
-    }
 }
 
 //// Agrupamento de lista de processos
@@ -56,6 +45,8 @@ function getListTypes(acaoType) {
 		var acaoType_ = 'acao=procedimento_trabalhar';
 	}
     $('#divRecebidos').find('table tr').attr('data-tagname', 'SemGrupo');
+    // Lista de acompanhamentos da unidade lida uma vez, e nao a cada link da tabela.
+    var listaAcompEspTypes = (acaoType == 'acompanhamentoesp') ? getListaAcompanhamentoEspUnidadePro() : undefined;
     $('#divRecebidos').find('table a').each(function(index){
         var link = $(this).attr('href');
         if ( typeof link !== 'undefined' && link.indexOf(acaoType_) !== -1 ) {
@@ -63,9 +54,7 @@ function getListTypes(acaoType) {
                 tag = ( acaoType == 'users' ) ? $(this).text() : tag;
                 tag = ( acaoType == 'checkpoints' ) ? $(this).attr('onmouseover').split("'")[1] : tag;
                 tag = ( acaoType == 'senddepart' ) ? getArrayProcessoRecebido($(this).attr('href')).unidadesendfull : tag;
-                tag = ( acaoType == 'acompanhamentoesp' ) 
-                        ? typeof getArrayProcessoRecebido($(this).attr('href')).acompanhamentoesp !== 'undefined' ? getArrayProcessoRecebido($(this).attr('href')).acompanhamentoesp : ''
-                        : tag;
+                tag = ( acaoType == 'acompanhamentoesp' ) ? getGrupoAcompanhamentoEspPro($(this).attr('href'), listaAcompEspTypes) : tag;
                 tag = ( acaoType == 'deadline' ) ? $(this).closest('tr').find('td.prazoBoxDisplay .dateboxDisplay').data('time-sorter') : tag;
                 tag = ( (acaoType == 'deadline' || acaoType == 'senddepart') && typeof tag === 'undefined') ? '' : tag;
                 tag = ( acaoType == 'deadline' && tag != '') ? moment(tag, 'YYYY-MM-DD HH:mm:ss').format('DD/MM/YYYY HH:mm') : tag;
@@ -189,8 +178,8 @@ function appendGerados(type) {
     var orderbyDesc = (getOptionsPro('orderbyTableGroup') == 'desc') ? true : false;
     $('#divGerados table tr').not('.tablesorter-filter-row').each(function(index){
         if ( $(this).find('th').length == 0 ) {
-            var outerHTML = $('<div>').append($(this).clone().addClass('typeGerados')).html();
-            $('#divRecebidos').find('table tbody').append(outerHTML);
+            // P4: a linha e do proprio SEI, com handlers nativos -- move o clone, sem serializar e reparsear.
+            $('#divRecebidos').find('table tbody').append($(this).clone().addClass('typeGerados'));
         }
     });
     $('#divGerados').addClass('displayNone');
@@ -199,7 +188,7 @@ function appendGerados(type) {
     
     var tbody = $('#divRecebidos tbody');
     tbody.find('tr').each(function() {
-        var dataRecebido = ($(this).find('td').eq(2).find('a').length) ? getArrayProcessoRecebido($(this).find('td').eq(2).find('a').attr('href')) : '';
+        var dataRecebido = ($(this).find('td:not(.spro-anotacao-coluna)').eq(2).find('a').length) ? getArrayProcessoRecebido($(this).find('td:not(.spro-anotacao-coluna)').eq(2).find('a').attr('href')) : '';
             dataRecebido = (dataRecebido != '' && type == 'arrivaldate') ? moment(dataRecebido.datahora, 'YYYY-MM-DD HH:mm:ss').unix() : dataRecebido;
             dataRecebido = (dataRecebido != '' && type == 'acessdate') ? moment(dataRecebido.datetime, 'YYYY-MM-DD HH:mm:ss').unix() : dataRecebido;
             dataRecebido = (dataRecebido != '' && type == 'createdate') ? moment(dataRecebido.datageracao, 'YYYY-MM-DD HH:mm:ss').unix() : dataRecebido;
@@ -229,10 +218,10 @@ function removeDuplicateValue(element) {
 function setSelectAllTr(this_, tagname = false) {
     var limit = 100;
     var index = (typeof $(this_).data('index') !== 'undefined') ? $(this_).data('index') : 0;
-    var tagname_select = (tagname) ? 'tr[data-tagname="'+tagname+'"]:visible' : 'tr:visible';
+    var trSelect = (tagname) ? getTrGroupTablePro($(this_).closest('table'), 'data-tagname', tagname).filter(':visible') : $(this_).closest('table').find('tr:visible');
     var listCheckbox = [];
     if (index < 1) {
-        var checkbox = $(this_).closest('table').find(tagname_select).find('input[type=checkbox]:not(.onoffswitch-checkbox)');
+        var checkbox = trSelect.find('input[type=checkbox]:not(input.infraLinkOrgao)');
         var t = (checkbox.length > limit) ? Math.round(checkbox.length/limit) : true;
         
         if (t) {
@@ -246,7 +235,7 @@ function setSelectAllTr(this_, tagname = false) {
         }
         $(this_).data('index',index+1);
     } else {
-        var checkbox = $(this_).closest('table').find(tagname_select).find('input[type=checkbox]:not(.onoffswitch-checkbox):checked');
+        var checkbox = trSelect.find('input[type=checkbox]:not(input.infraLinkOrgao):checked');
         var t = (checkbox.length > limit) ? Math.round(checkbox.length/limit) : false;
         
         if (t) {
@@ -271,6 +260,8 @@ function setSelectAllTr(this_, tagname = false) {
     }
 }
 function getSelectAllTr(this_, tagname) {
+    // Sem tagname (cabecalho de grupo do getUniqueTableTag): o grupo e o data-htagname do proprio cabecalho.
+    if (typeof tagname === 'undefined') tagname = $(this_).closest('tr').attr('data-htagname');
     if ($(this_).closest('table').find('tr[data-tagname="SemGrupo"]:visible input[type=checkbox]:checked').length > 0) {
         setSelectAllTr(this_, 'SemGrupo');
     } else {
@@ -285,7 +276,10 @@ function updateTipSelectAll(this_) {
     var table = _this.closest('table');
     var text = (table.find('input[type="checkbox"]:checked').length > 0) ? 'Inverter Sele\u00E7\u00E3o' : 'Selecionar Todos';
         text = (typeof data.index != 'undefined' && data.index == 1) ? 'Remover Sele\u00E7\u00E3o' : text;
-    $(this_).attr('onmouseenter','return infraTooltipMostrar(\''+text+'\')');
+    // Convertido (data-spro-tip): troca o texto que o despachante mostra logo depois desta acao. Os que
+    // ficaram inline (agrupamento da grade antiga, fora do escopo) seguem com o onmouseenter.
+    if (_this.is('[data-spro-tip]')) _this.attr('data-spro-tip', text);
+    else $(this_).attr('onmouseenter','return infraTooltipMostrar(\''+text+'\')');
     if (_this.is(':hover')) {
         infraTooltipMostrar(text);
     } else {
@@ -295,7 +289,7 @@ function updateTipSelectAll(this_) {
 function replaceSelectAll() {
     var tableProc = $('#tblProcessosRecebidos, #tblProcessosGerados, #tblProcessosDetalhado');
     if ( tableProc.length > 0 ) {
-        tableProc.find('#lnkInfraCheck').after('<a onclick="setSelectAllTr(this);" onmouseover="updateTipSelectAll(this)" onmouseenter="return infraTooltipMostrar(\'Selecionar Tudo\')" onmouseout="return infraTooltipOcultar();"><img src="/infra_css/'+(typeof isNewSEI !== 'undefined' && isNewSEI ? 'svg/check.svg': 'imagens/check.gif')+'" class="infraImg"></a>').remove();
+        htmlPro(tableProc.find('#lnkInfraCheck'), '<a data-spro-click="setSelectAllTr" data-spro-mouseover="updateTipSelectAll" data-spro-tip="Selecionar Tudo"><img src="/infra_css/'+(typeof isNewSEI !== 'undefined' && isNewSEI ? 'svg/check.svg': 'imagens/check.gif')+'" class="infraImg"></a>', 'after').remove();
     }
 }
 function cleanConfigDataRecebimento() {
@@ -346,7 +340,7 @@ function removeAllTags(forceFilter = false, n) {
     if (forceFilter && sessionStorageRestorePro('setFiltersTableHome')) {
         setTimeout(function(){ 
             $.each(tableHomePro, function(i){
-                $.tablesorter.setFilters( tableHomePro[i][0], sessionStorageRestorePro('setFiltersTableHome'), true );
+                $.tablesorter.setFilters( tableHomePro[i][0], filtrosComAnotacao(tableHomePro[i], sessionStorageRestorePro('setFiltersTableHome')), true );
                 tableHomePro[i].trigger('update');
             });
         }, 1000);
@@ -363,56 +357,68 @@ function getUniqueTableTag(i, tagName, type) {
 	var tagName_ = getTagName(tagName, type);
     var txtTagName = ( (type == 'arrivaldate' || type == 'acessdate' || type == 'senddate' || type == 'createdate' || type == 'deadline') && tagName.indexOf('.') !== -1 ) ? tagName.split('.')[1] : tagName;
 	var tbRecebidos = $('#divRecebidos table');
-	var countTd = tbRecebidos.find('tr:not(.tablesorter-headerRow)').eq(1).find('td').length;
-	var iconSelect = '<label class="lblInfraCheck" for="lnkInfraCheck" accesskey=";"></label><a id="lnkInfraCheck" onclick="getSelectAllTr(this, \''+tagName_+'\');" onmouseover="updateTipSelectAll(this)" onmouseenter="return infraTooltipMostrar(\'Selecionar Tudo\')" onmouseout="return infraTooltipOcultar();"><img src="/infra_css/'+(isNewSEI ? 'svg/check.svg': 'imagens/check.gif')+'" id="imgRecebidosCheck" class="infraImg"></a></th>';
-	var tagCount = $('#divRecebidos table tbody').find('tr[data-tagname="'+tagName_+'"]:visible').length;
+    var countTd = tbRecebidos.find('tr:not(.tablesorter-headerRow)').eq(1).find('td:not(.spro-anotacao-coluna)').length;
+	var iconSelect = '<label class="lblInfraCheck" for="lnkInfraCheck" accesskey=";"></label><a id="lnkInfraCheck" onclick="getSelectAllTr(this);" onmouseover="updateTipSelectAll(this)" onmouseenter="return infraTooltipMostrar(\'Selecionar Tudo\')" onmouseout="return infraTooltipOcultar();"><img src="/infra_css/'+(isNewSEI ? 'svg/check.svg': 'imagens/check.gif')+'" id="imgRecebidosCheck" class="infraImg"></a></th>';
+	var tagCount = getTrGroupTablePro($('#divRecebidos table tbody'), 'data-tagname', tagName_).filter(':visible').length;
     var collapseBtn =   '<span class="tagintable">'+
-                        '   <a class="controleTableTag newLink" data-htagname="'+tagName_+'" onclick="toggleGroupTablePro(this)" data-action="show" onmouseover="return infraTooltipMostrar(\'Mostrar Agrupamento\');" onmouseout="return infraTooltipOcultar();" style="font-size: 11pt;'+(getOptionsPro('panelGroup_'+tagName_) ? '' : 'display:none;' )+'">'+
+                        '   <a class="controleTableTag newLink" onclick="toggleGroupTablePro(this)" data-action="show" onmouseover="return infraTooltipMostrar(\'Mostrar Agrupamento\');" onmouseout="return infraTooltipOcultar();" style="font-size: 11pt;'+(getOptionsPro('panelGroup_'+tagName_) ? '' : 'display:none;' )+'">'+
                         '       <i class="fas fa-plus-square cinzaColor"></i>'+
                         '   </a>'+
-                        '   <a class="controleTableTag newLink" data-htagname="'+tagName_+'" onclick="toggleGroupTablePro(this)" data-action="hide" onmouseover="return infraTooltipMostrar(\'Recolher Agrupamento\');" onmouseout="return infraTooltipOcultar();" style="font-size: 11pt;'+(getOptionsPro('panelGroup_'+tagName_) ? 'display:none;' : '' )+'">'+
+                        '   <a class="controleTableTag newLink" onclick="toggleGroupTablePro(this)" data-action="hide" onmouseover="return infraTooltipMostrar(\'Recolher Agrupamento\');" onmouseout="return infraTooltipOcultar();" style="font-size: 11pt;'+(getOptionsPro('panelGroup_'+tagName_) ? 'display:none;' : '' )+'">'+
                         '       <i class="fas fa-minus-square cinzaColor"></i>'+
                         '   </a>';
                         '</span>';
 	var htmlBody = '<tr class="infraCaption tagintable"><td colspan="'+(countTd+3)+'"><span '+actionTest+'>'+tagCount+' registros:</span></td></tr>'
-					+'<tr data-htagname="'+tagName_+'" class="tagintable tableHeader">'
+					+'<tr class="tagintable tableHeader">'
 					+'<th class="tituloControle '+(isNewSEI ? 'infraTh' : '')+'" width="5%" align="center">'+iconSelect+'</th>'
 					+'<th class="tituloControle '+(isNewSEI ? 'infraTh' : '')+'" colspan="'+(countTd+2)+'">'+txtTagName+collapseBtn+'</th>'
 					+'</tr>';
-		$(htmlBody).appendTo('#divRecebidos table tbody');
+		// O nome do grupo entra por .attr(), como o data-tagname das linhas (getListTypes): escrito dentro do HTML, o
+		// navegador decodificava as entidades que o SEI deixa no nome (&amp;, \&quot;, \&#039;) e o cabecalho nao achava
+		// mais as suas linhas (que sumiam da tabela em getTableOnTag).
+		$(htmlBody).appendTo('#divRecebidos table tbody')
+            .filter('tr.tableHeader').attr('data-htagname', tagName_)
+            .find('a.controleTableTag').attr('data-htagname', tagName_);
 		if ( i == 0 ) { 
             // tbRecebidos.find('tr').eq(0).hide(); 
             tbRecebidos.find('caption').hide(); 
         }
 }
+// Linhas (tr) de um grupo do agrupamento, pelo atributo attr (data-tagname nas linhas, data-htagname nos cabecalhos).
+// O nome do grupo pode trazer entidades e aspas vindas do SEI: e comparado como texto, e nao montado num seletor
+// [data-tagname="..."], que nao achava as linhas ou dava erro de sintaxe do jQuery.
+function getTrGroupTablePro(elem, attr, tagname) {
+    return $(elem).find('tr['+attr+']').filter(function(){ return $(this).attr(attr) === String(tagname); });
+}
 function toggleGroupTablePro(this_) {
     var _this = $(this_);
     var data = _this.data();
+    var htagname = _this.attr('data-htagname');
     if (data.action == 'hide') {
-        _this.closest('table').find('tr[data-tagname="'+data.htagname+'"]').hide();
+        getTrGroupTablePro(_this.closest('table'), 'data-tagname', htagname).hide();
         _this.closest('span').find('a[data-action="show"]').show();
         _this.closest('span').find('a[data-action="hide"]').hide();
-        setOptionsPro('panelGroup_'+data.htagname, true);
+        setOptionsPro('panelGroup_'+htagname, true);
     } else {
-        _this.closest('table').find('tr[data-tagname="'+data.htagname+'"]').show();
+        getTrGroupTablePro(_this.closest('table'), 'data-tagname', htagname).show();
         _this.closest('span').find('a[data-action="show"]').hide();
         _this.closest('span').find('a[data-action="hide"]').show();
-        removeOptionsPro('panelGroup_'+data.htagname);
+        removeOptionsPro('panelGroup_'+htagname);
     }
 }
 function getTableOnTag(type) {
     $('#divRecebidos table tbody tr').each(function(index){
     	var dataTag = $(this).attr('data-tagname');
     		dataTag = ( dataTag == '' ) ? 'SemGrupo' : dataTag;
-    	if ( typeof dataTag !== 'undefined' && $(this).find('td').eq(2).find('a').length > 0 ) {
-    		var desc = $(this).find('td').eq(2).find('a').attr('onmouseover').split("','");    
-            var txt_desc = (typeof desc[0] !== 'undefined') ? desc[0].replace("return infraTooltipMostrar('", "") : '';
+        if ( typeof dataTag !== 'undefined' && $(this).find('td:not(.spro-anotacao-coluna)').eq(2).find('a').length > 0 ) {
+            var desc = $(this).find('td:not(.spro-anotacao-coluna)').eq(2).find('a').attr('onmouseover').split("','");
+            var txt_desc = (typeof desc[0] !== 'undefined') ? removePrefixoNaoVisualizadoPro(desc[0].replace("return infraTooltipMostrar('", "")) : '';
             var txt_tipo_proc = (typeof desc[1] !== 'undefined') ? desc[0].replace("return infraTooltipMostrar('", "") : '';
             var editDesc = '<a class="newLink newLink_active followLink followLinkDesc content_btnsave" onclick="editFieldProc(this)" style="right: 0;top: 0;" onmouseover="return infraTooltipMostrar(\'Editar descri\u00E7\u00E3o\');" onmouseout="return infraTooltipOcultar();"><i class="fas fa-edit" style="font-size: 100%;"></i></a>';        
     		var htmlDesc = (type == 'all')
                 ? '<td class="tagintable" data-old="'+txt_desc+'"><span class="info">'+txt_desc+'</span>'+editDesc+'</td>'
                 : '<td class="tagintable" data-old="'+txt_desc+'"><span class="info">'+txt_desc+'</span>'+editDesc+'</td><td class="tagintable">'+desc[1].replace("');","")+'</td>';
-            var dataRecebido = getArrayProcessoRecebido($(this).find('td').eq(2).find('a').attr('href'));
+            var dataRecebido = getArrayProcessoRecebido($(this).find('td:not(.spro-anotacao-coluna)').eq(2).find('a').attr('href'));
             var textBoxDesc =   (type == 'arrivaldate' || type == 'acessdate') 
                                 ? dataRecebido.descricao+' em: '+moment(dataRecebido.datahora, 'YYYY-MM-DD HH:mm:ss').format('DD/MM/YYYY HH:mm')+'<br>'
                                 : (dataRecebido.datesend != '') ? dataRecebido.descricaosend+' em: '+moment(dataRecebido.datesend, 'YYYY-MM-DD HH:mm:ss').format('DD/MM/YYYY HH:mm')+'<br>' : '';
@@ -424,9 +430,9 @@ function getTableOnTag(type) {
                 textDataRecebido = (dataRecebido != '' && (type == 'senddate' || type == 'senddepart' || type == 'acompanhamentoesp') && dataRecebido.datesend != '') ? moment(dataRecebido.datesend, 'YYYY-MM-DD HH:mm:ss').format('DD/MM/YYYY') : textDataRecebido;
             var htmlDataRecebido = (dataRecebido != '') ? '<td class="tagintable"><span onmouseout="return infraTooltipOcultar();" onmouseover="return infraTooltipMostrar(\''+textBox+'\')">'+textDataRecebido+'</span></td>' : '<td class="tagintable"></td>';
                 htmlDataRecebido = (type == 'all') ? '' : htmlDataRecebido;
-    			$(this).find('td').eq(3).after(htmlDesc+htmlDataRecebido);
+                $(this).find('td:not(.spro-anotacao-coluna)').eq(3).after(htmlDesc+htmlDataRecebido);
     		var cloneTr = $(this).clone();
-    		$('#divRecebidos table tbody').find('tr[data-htagname="'+dataTag+'"]').after(cloneTr);
+    		getTrGroupTablePro($('#divRecebidos table tbody'), 'data-htagname', dataTag).after(cloneTr);
     		$(this).remove(); 
     	}
     });
@@ -478,6 +484,93 @@ function getArrayProcessoRecebido(href) {
     var dadosRecebido = (typeof jmespath !== 'undefined' && jmespath.search(storeRecebimento, "[?id_procedimento=='"+id_procedimento+"'] | length(@)") > 0) ? jmespath.search(storeRecebimento, "[?id_procedimento=='"+id_procedimento+"'] | [0]") : '';
     return dadosRecebido;
 }
+// Grupo do Acompanhamento Especial no agrupamento da tela de Controle de Processos.
+// A coleta do historico (getLinksAcompanhamento) tira o grupo do titulo da acao ACOMPANHAMENTO da arvore,
+// que no SEI 3 era "Acompanhamento Especial" + quebra de linha + grupo. No SEI 4.1 e no 5 esse titulo e so
+// "1 Acompanhamento Especial": o valor coletado ficava vazio e todos os processos caiam em "Sem Grupo".
+// Quando a coleta nao traz o grupo, ele e lido da lista de acompanhamentos da unidade
+// (dadosAcompanhamentoEspProcessoPro), a mesma que o painel da arvore ja usa. Tambem alimenta o icone de
+// acompanhamento na linha e a coluna do CSV. listaAcompEsp (opcional): a lista ja lida e filtrada pela unidade
+// (getListaAcompanhamentoEspUnidadePro), para nao reler a cada linha.
+// O grupo lido da lista vem sem escape; ele e devolvido no mesmo formato do valor coletado da arvore do SEI 3
+// (formatarParametrosJavaScript do SEI: escapado para JavaScript e depois para HTML), que e o que o tooltip do icone
+// e o cabecalho do agrupamento esperam. Cru, um nome de grupo com HTML entrava como HTML na tela.
+function getGrupoAcompanhamentoEspPro(href, listaAcompEsp) {
+    var acompanhamentoesp = getArrayProcessoRecebido(href).acompanhamentoesp;
+        acompanhamentoesp = (typeof acompanhamentoesp !== 'undefined' && acompanhamentoesp !== null) ? acompanhamentoesp : '';
+    if (acompanhamentoesp != '') return acompanhamentoesp;
+    var grupo = getGrupoListaAcompanhamentoEspPro(href, listaAcompEsp);
+    if (grupo == '') return acompanhamentoesp;
+    return grupo.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r')
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+// Grupo do processo na lista de acompanhamentos da unidade, sem escape ('' quando nao ha).
+function getGrupoListaAcompanhamentoEspPro(href, listaAcompEsp) {
+    if (typeof localStorageRestorePro === 'undefined' || typeof getParamsUrlPro === 'undefined' || typeof jmespath === 'undefined') return '';
+        listaAcompEsp = (typeof listaAcompEsp !== 'undefined') ? listaAcompEsp : getListaAcompanhamentoEspUnidadePro();
+    var id_procedimento = String(getParamsUrlPro(href).id_procedimento);
+    // O processo pode ter mais de um acompanhamento na unidade (um por usuario): vale o primeiro que tem grupo.
+    var grupo = $.isArray(listaAcompEsp) ? jmespath.search(listaAcompEsp, "[?id_protocolo=='"+id_procedimento+"' && grupo!=''] | [0].grupo") : null;
+    return (typeof grupo === 'string') ? grupo : '';
+}
+// A lista de acompanhamentos e uma so no navegador e fica com a ultima unidade lida. Cada item traz o link do processo,
+// que o SEI assina com a unidade (infra_unidade_atual): so valem os itens da unidade atual. Item sem unidade no link
+// continua valendo, como antes. listaAcompEsp (opcional): a lista crua ja lida do localStorage.
+function getListaAcompanhamentoEspUnidadePro(listaAcompEsp) {
+    if (typeof listaAcompEsp === 'undefined') listaAcompEsp = (typeof localStorageRestorePro !== 'undefined') ? localStorageRestorePro('dadosAcompanhamentoEspProcessoPro') : null;
+    var unidade = (typeof idUnidade !== 'undefined' && idUnidade) ? String(idUnidade) : '';
+    if (!$.isArray(listaAcompEsp) || unidade == '' || typeof getParamsUrlPro === 'undefined') return listaAcompEsp;
+    return $.grep(listaAcompEsp, function(v){
+        var params = (v && typeof v.url === 'string') ? getParamsUrlPro(v.url) : false;
+        var unidadeItem = (params && typeof params.infra_unidade_atual !== 'undefined') ? String(params.infra_unidade_atual) : '';
+        return (unidadeItem == '' || unidadeItem == unidade);
+    });
+}
+// Rele do SEI, uma vez por carregamento da tela, a lista de acompanhamentos especiais da unidade (que so era
+// atualizada pela reabertura programada) e refaz o agrupamento quando ela chega.
+var listaAcompanhamentoEspAtualizadaPro = false;
+function updateListaAcompanhamentoEspGroupTable() {
+    if (listaAcompanhamentoEspAtualizadaPro || typeof getListAcompanhamentoEspecial === 'undefined') return;
+    if (typeof getLinkMenuAcaoPro === 'undefined' || getLinkMenuAcaoPro('acompanhamento_listar') == '') return;
+    listaAcompanhamentoEspAtualizadaPro = true;
+    getListAcompanhamentoEspecial(false, function(){
+        if (typeof moment === 'function') setOptionsPro('lastread_AcompEspLista', moment().format('YYYY-MM-DD HH:mm:ss'));
+        addAcompanhamentoEspIcon();
+        var valueSelect = $('#selectGroupTablePro').val();
+        if (valueSelect != 'acompanhamentoesp') return;
+        initTableTag(valueSelect);
+        if (getOptionsPro('panelProcessosView') == 'Quadro') initAddKanbanProc(valueSelect);
+    });
+}
+// Icone de acompanhamento na linha e coluna do CSV: no SEI 4.1 e no 5 o grupo so vem da lista da unidade, que so era
+// relida ao agrupar, na reabertura programada e no painel da arvore. Aqui ela e relida (uma vez por carregamento)
+// quando ainda nao existe, foi lida ha mais de 24 h ou a ultima leitura foi de outra unidade (a lista e as datas de
+// leitura sao as mesmas para todas as unidades do usuario); ao chegar, os icones sao refeitos. Se as bibliotecas
+// ainda nao chegaram (a primeira chamada vem do initSeiPro), tenta de novo por ate 9 s.
+var checkListaAcompanhamentoEspIconAgendadoPro = false;
+function checkListaAcompanhamentoEspIconPro(TimeOut = 9000) {
+    if (listaAcompanhamentoEspAtualizadaPro || TimeOut <= 0) return;
+    if (typeof isNewSEI === 'undefined' || typeof moment !== 'function' || typeof getOptionsPro === 'undefined' || typeof localStorageRestorePro === 'undefined' || typeof getParamsUrlPro === 'undefined' || typeof getListAcompanhamentoEspecial === 'undefined') {
+        if (!checkListaAcompanhamentoEspIconAgendadoPro) {
+            checkListaAcompanhamentoEspIconAgendadoPro = setTimeout(function(){
+                checkListaAcompanhamentoEspIconAgendadoPro = false;
+                checkListaAcompanhamentoEspIconPro(TimeOut - 500);
+            }, 500);
+        }
+        return;
+    }
+    if (!isNewSEI) return;
+    var listaCrua = localStorageRestorePro('dadosAcompanhamentoEspProcessoPro');
+    var listaUnidade = getListaAcompanhamentoEspUnidadePro(listaCrua);
+    var unidade = (typeof idUnidade !== 'undefined' && idUnidade) ? String(idUnidade) : '';
+    var lidaNaUnidade = (unidade == '' || String(getOptionsPro('lastread_AcompEspLista_unidade')) == unidade);
+    var itensDeOutraUnidade = $.isArray(listaCrua) && $.isArray(listaUnidade) && listaUnidade.length < listaCrua.length;
+    var lidaRecente = $.grep([getOptionsPro('lastread_AcompEspLista'), getOptionsPro('lastcheck_AcompEsp')], function(v){
+        return v && moment(v, 'YYYY-MM-DD HH:mm:ss') > moment().add(-24, 'h');
+    }).length > 0;
+    if (lidaRecente && lidaNaUnidade && !itensDeOutraUnidade && $.isArray(listaCrua)) return;
+    updateListaAcompanhamentoEspGroupTable();
+}
 function updateGroupTablePro(valueSelect, mode) {
     //var unidade = $('#selInfraUnidades').find('option:selected').text().trim();
     var selectGroup = localStorageRestorePro('selectGroupTablePro');
@@ -526,6 +619,7 @@ function storeGroupTablePro() {
     }
 }
 function insertGroupTable(TimeOut = 9000) {
+    if (document.documentElement.hasAttribute('data-spro-grade')) return; // visao nova do controle (grade-controle) assume filtro, agrupamento e quadro
     if (TimeOut <= 0) { return; }
     if (typeof checkConfigValue !== 'undefined' && (checkConfigValue('agruparlista') || verifyConfigValue('removepaginacao')) ) {
         if (checkConfigValue('agruparlista')) { 
@@ -630,6 +724,7 @@ function initUpdateGroupTable(this_) {
     if (typeof checkConfigValue !== 'undefined' && checkConfigValue('agruparlista')) {
         var valueSelect = $(this_).val();
         initTableTag(valueSelect);
+        if (valueSelect == 'acompanhamentoesp') updateListaAcompanhamentoEspGroupTable();
 
         if (!valueSelect || valueSelect == 'all' || valueSelect == '') {
             setOptionsPro('panelProcessosView', 'Tabela');
@@ -685,7 +780,7 @@ function initTableTag(type = '') {
         if (type != '' && type != 'all' && $('#tblProcessosRecebidos tbody a.urgentePro[href*="controlador.php?acao=procedimento_trabalhar"]').length > 0) {
             $('#tblProcessosRecebidos tr.tagintable[data-htagname="(URGENTE)"').remove();
             $('#tblProcessosRecebidos tr.urgentePro').show().attr('data-tagname','(URGENTE)');
-            var colspan = $('#tblProcessosRecebidos tr:not(.tableHeader)').eq(1).find('td').length;
+            var colspan = $('#tblProcessosRecebidos tr:not(.tableHeader)').eq(1).find('td:not(.spro-anotacao-coluna)').length;
                 colspan = (typeof colspan !== 'undefined' && colspan > 0) ? colspan+2 : 7;
             var htmlHeadUrgente =   '<tr data-htagname="(URGENTE)" class="tagintable tableHeader">'+
                                     '   <th class="tituloControle '+(isNewSEI ? 'infraTh' : '')+'" width="5%" align="center">'+
@@ -708,7 +803,7 @@ function urgenteProMoveOnTop() {
 function checkLoadedTableSorter() {
     return typeof tableHomePro !== 'undefined' && typeof tableHomePro[0] !== 'undefined' && typeof tableHomePro[0].data('tablesorter') !== 'undefined' && typeof tableHomePro[0].data('tablesorter').$filters !== 'undefined';
 }
-function getFilterTableHome(this_) {
+function getFilterTableHome(this_, tentativa = 0) {
     if (tableHomePro.length > 0 && $('.filterTableProcessos').length > 0) {
         if (!checkLoadedTableSorter()) removeAllTags(false, 2);
         if ($('#selectGroupTablePro').val() != '') {
@@ -719,7 +814,7 @@ function getFilterTableHome(this_) {
         var data = _this.find('option:selected').data();
         var filters = [];
         if (data.type == 'user') {
-            filters[3] = (value == '' ? '""' : '('+value+')');
+            filters[3] = (value == 'sem-atribuicao' ? '""' : '('+value+')');
         } else if (data.type == 'proc') {
             value = (value != '') ? extractOnlyAlphaNum(removeAcentos(value)) : value;
             filters[2] = (value == '' ? '""' : value);
@@ -740,7 +835,7 @@ function getFilterTableHome(this_) {
         if (filters.length > 0) {
             setTimeout(function(){ 
                 $.each(tableHomePro, function(i){
-                    $.tablesorter.setFilters( tableHomePro[i][0], filters, true );
+                    $.tablesorter.setFilters( tableHomePro[i][0], filtrosComAnotacao(tableHomePro[i], filters), true );
                 });
                 sessionStorageStorePro('setFiltersTableHome', filters);
             }, 100);
@@ -748,8 +843,11 @@ function getFilterTableHome(this_) {
             sessionStorageRemovePro('setFiltersTableHome');
         }
         // console.log('getFilterTableHome', data, filters);
-    } else {
-        tableHomeDestroy(true);
+    } else if (tentativa < 10) {
+        // Tabela ainda montando (comum na primeira abertura do navegador): a escolha era descartada e,
+        // como o select ja ficava com ela, escolher de novo nao disparava o onchange. Reaplica quando ficar pronta.
+        if (tentativa == 0) tableHomeDestroy(true);
+        setTimeout(function(){ getFilterTableHome(this_, tentativa + 1); }, 1000);
     }
 }
 function selectFilterTableHome() {
@@ -784,7 +882,7 @@ function selectFilterTableHome() {
 
         if (users.length > 0) {
             html += '   <optgroup label="Por atribui\u00E7\u00E3o">'+
-                    '       <option value="" data-type="user">Processos sem atribui\u00E7\u00E3o</option>';
+                    '       <option value="sem-atribuicao" data-type="user">Processos sem atribui\u00E7\u00E3o</option>';
             $.each(users, function(i, v){
                 html += '       <option value="'+v+'" data-type="user">Atribu\u00EDdos \u00E0 '+v+'</option>';
             });
@@ -812,12 +910,17 @@ function selectFilterTableHome() {
     return html;
 }
 function initDadosProcesso(TimeOut = 9000) {
+    // isSEI_5, targetIframeVisualizacao_ e checkHostLimit vem do sei-functions-pro.js, que entra por
+    // $.getScript em paralelo com este arquivo e as vezes chega depois dele: so le quando ja existem.
+    const dependenciasPro = typeof getParamsUrlPro !== 'undefined' && typeof getDadosIframeProcessoPro !== 'undefined' && typeof checkHostLimit !== 'undefined' && typeof targetIframeVisualizacao_ !== 'undefined';
+    const targetUrl = !dependenciasPro ? undefined : isSEI_5 ? $("#ifrArvore").contents().find(`a[target="${targetIframeVisualizacao_}"]`).eq(0).attr('href') : $("#ifrArvore").contents().find('#topmenu').find(`a[target="${targetIframeVisualizacao_}"]`).eq(0).attr('href');
     if (TimeOut <= 0) { return; }
-    if (typeof getParamsUrlPro !== 'undefined' && typeof getDadosIframeProcessoPro !== 'undefined'  && typeof $("#ifrArvore").contents().find('#topmenu').find(`a[target="${ifrVisualizacao_}"]`).eq(0).attr('href') !== 'undefined' ) { 
+    if (dependenciasPro && typeof targetUrl !== 'undefined' ) {
+        if (checkHostLimit()) { return; }
         var id_procedimento = getParamsUrlPro(window.location.href).id_procedimento;
             id_procedimento = (typeof id_procedimento === 'undefined') ? getParamsUrlPro($('#ifrArvore').attr('src')).id_procedimento : id_procedimento;
             id_procedimento = (typeof id_procedimento === 'undefined') ? getParamsUrlPro(window.location.href).id_protocolo : id_procedimento;
-            // idProcedimento = (typeof idProcedimento !== 'undefined') ? idProcedimento : getParamsUrlPro($("#ifrArvore").contents().find('#topmenu').find(`a[target="${ifrVisualizacao_}"]`).eq(0).attr('href')).id_procedimento;
+            // idProcedimento = (typeof idProcedimento !== 'undefined') ? idProcedimento : getParamsUrlPro($("#ifrArvore").contents().find('#topmenu').find(`a[target="${targetIframeVisualizacao_}"]`).eq(0).attr('href')).id_procedimento;
             // console.log(id_procedimento, 'processo');
             getDadosIframeProcessoPro(id_procedimento, 'processo');
     } else {
@@ -864,10 +967,10 @@ function getProcessosPaginacao(this_, index, tipo) {
                 var ItensHash_ = $('#hdn'+tipo+'ItensHash');
                     //ItensHash_.val(ItensHash);
                 getProcessosPaginacao(this_, index+1, tipo);
-                if (checkConfigValue('gerenciarfavoritos')) appendStarOnProcess();
                 initControlePrazo(true);
                 initViewEspecifacaoProcesso();
                 addAcompanhamentoEspIcon();
+                initNaoVisualizadoPro();
             } else {
                 param['hdn'+tipo+'PaginaAtual'] = 0;
                 $.ajax({  method: 'POST', data: param, url: href });
@@ -886,6 +989,7 @@ function checkProcessoPaginacao(this_, tipo) {
     }
 }
 function initProcessoPaginacao(this_) {
+    if (document.documentElement.hasAttribute('data-spro-grade')) return; // visao nova do controle (grade-controle) assume filtro, agrupamento e quadro
     if ($('.infraAreaPaginacao a').is(':visible')) {
         if ($('#divRecebidosAreaPaginacaoSuperior a').is(':visible')) {
             checkProcessoPaginacao(this_, 'Recebidos');
@@ -939,7 +1043,7 @@ function initNewBtnHome() {
     var iconBoxSlim = localStorage.getItem('seiSlim');
     var iconLabel = localStorage.getItem('iconLabel'); 
 
-    var htmlBtn =   '<a tabindex="451" class="botaoSEI iconReaberturaPro '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_reopen" onmouseout="return infraTooltipOcultar();" onmouseover="return infraTooltipMostrar(\''+title+'\')" onclick="checkDadosAcompEspecial(true);" style="position: relative; margin-left: -3px;">'+
+    var htmlBtn =   '<a tabindex="451" class="botaoSEI iconReaberturaPro '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_reopen" data-spro-tip="'+title+'" data-spro-click="checkDadosAcompEspecial" data-spro-args="'+argsPro(true)+'" style="position: relative; margin-left: -3px;">'+
                     '    <img class="infraCorBarraSistema" src="'+URL_SPRO+'icons/menu/reabertura.svg" alt="'+title+'">'+
                     '    <span class="botaoSEI_iconBox">'+
                     '       <i class="fas fa-folder-download" style="font-size: 17pt; color: #fff;"></i>'+
@@ -949,7 +1053,7 @@ function initNewBtnHome() {
                     '' : '')+
                     '</a>';
     $(divComandos).find('.iconReaberturaPro').remove();
-    $(divComandos).append(htmlBtn);
+    htmlPro($(divComandos), htmlBtn, 'append');
 }
 function initNewTabProcesso(TimeOut = 9000) {
     if (TimeOut <= 0) { return; }
@@ -985,7 +1089,7 @@ function getNewTabProcesso() {
             });
         });
         htmlBtnAtiv = (parent.checkConfigValue('gerenciaratividades') && localStorage.getItem('configBasePro_atividades') !== null && typeof checkCapacidade !== 'undefined' && parent.checkCapacidade('save_atividade') && typeof __ !== 'undefined') 
-        ?   '<a tabindex="451" class="botaoSEI botaoSEI_hide '+(iconLabel ? 'iconLabel' : '')+' iconBoxAtividade '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_Observe iconAtividade_save" '+(iconLabel ? '' : 'onmouseout="return infraTooltipOcultar();" onmouseover="return infraTooltipMostrar(\''+__.Nova_Demanda+'\')"')+' onclick="parent.saveAtividade()" style="position: relative; margin-left: -3px;">'+
+        ?   '<a tabindex="451" class="botaoSEI botaoSEI_hide '+(iconLabel ? 'iconLabel' : '')+' iconBoxAtividade '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_Observe iconAtividade_save" '+(iconLabel ? '' : ' data-spro-tip="'+__.Nova_Demanda+'"')+' data-spro-click="parent.saveAtividade" data-spro-args="'+argsPro()+'" style="position: relative; margin-left: -3px;">'+
             '    <img class="infraCorBarraSistema" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" title="'+__.Nova_Demanda+'">'+
             '    <span class="botaoSEI_iconBox">'+
             '       <i class="fad fa-user-check" style="font-size: 17pt; color: #fff;"></i>'+
@@ -997,7 +1101,7 @@ function getNewTabProcesso() {
             : '';
 
         var htmlBtnTypes =  (checkConfigValue('gerenciarprazos')) ? 
-                            '<a class="botaoSEI botaoSEI_hide '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_Observe iconPrazo_new" '+(iconLabel ? '' : 'onmouseout="return infraTooltipOcultar();" onmouseover="return infraTooltipMostrar(\'Alterar informa\u00E7\u00F5es do processso\')"')+' onclick="dialogChangeTypeProc()" style="position: relative; margin-left: -3px;">'+
+                            '<a class="botaoSEI botaoSEI_hide '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_Observe iconPrazo_new" '+(iconLabel ? '' : ' data-spro-tip="Alterar informa\u00E7\u00F5es do processso"')+' data-spro-click="dialogChangeTypeProc" data-spro-args="'+argsPro()+'" style="position: relative; margin-left: -3px;">'+
                             '    <img class="infraCorBarraSistema" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" title="Alterar informa\u00E7\u00F5es do processso">'+
                             '    <span class="botaoSEI_iconBox">'+
                             '       <i class="fad fa-info-circle" style="font-size: 17pt; color: #fff;"></i>'+
@@ -1009,7 +1113,7 @@ function getNewTabProcesso() {
                             : '';
 
         var htmlBtnUpload =  (checkConfigValue('uploaddocsexternos')) ? 
-                            '<a class="botaoSEI botaoSEI_hide '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_Observe iconUpload_new" '+(iconLabel ? '' : 'onmouseout="return infraTooltipOcultar();" onmouseover="return infraTooltipMostrar(\'Enviar documentos em processos\')"')+' onclick="initUploadFilesInProcess()" style="position: relative; margin-left: -3px;">'+
+                            '<a class="botaoSEI botaoSEI_hide '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_Observe iconUpload_new" '+(iconLabel ? '' : ' data-spro-tip="Enviar documentos em processos"')+' data-spro-click="initUploadFilesInProcess" data-spro-args="'+argsPro()+'" style="position: relative; margin-left: -3px;">'+
                             '    <img class="infraCorBarraSistema" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" title="Enviar documentos em processos">'+
                             '    <span class="botaoSEI_iconBox">'+
                             '       <i class="fad fa-file-upload" style="font-size: 17pt; color: #fff;"></i>'+
@@ -1020,8 +1124,71 @@ function getNewTabProcesso() {
                             '</a>'
                             : '';
 
+        // LINK FIXO, e nao window.open: nao depende de o navegador permitir a
+        // janela, e evita a armadilha de consultar janela por nome -- que criava
+        // uma aba em branco quando o nome nao existia mais.
+        //
+        // O icone e um SVG PROPRIO, como no botao de Reabertura -- e nao o GIF 1x1
+        // transparente mais um <i> do Font Awesome, que e o padrao dos botoes
+        // vizinhos. Motivo: aqueles fixam `color: #fff` em estilo inline, que
+        // vence a regra `.newSEI .botaoSEI_iconBox { color: #4285f4 }` do
+        // tema. No SEI 4.1+/5, cuja barra de acoes tem fundo BRANCO, o icone
+        // fica branco sobre branco e some -- sem erro nenhum, so um espaco
+        // vazio com tooltip. O SVG traz a propria cor e aparece nos dois temas.
+        var htmlBtnFerramentasPdf = (checkConfigValue('ferramentaspdf')) ? 
+                            '<a class="botaoSEI '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_ferramentaspdf" href="'+URL_SPRO+'html/ferramentas-pdf.html" target="_blank" rel="noopener" '+(iconLabel ? '' : ' data-spro-tip="Ferramentas de PDF"')+' style="position: relative; margin-left: -3px;">'+
+                            '    <img class="infraCorBarraSistema" src="'+URL_SPRO+'icons/menu/ferramentas_pdf.svg" alt="Ferramentas de PDF" title="Ferramentas de PDF">'+
+                            (iconLabel ?
+                            '    <span class="newIconTitle">Ferramentas de PDF</span>'+
+                            '' : '')+
+                            '</a>'
+                            : '';
+
+        // Mesma logica do botao das Ferramentas de PDF (SVG com cor propria,
+        // sem .iconPro_Observe). Nao abre link: o painel lateral so pode ser
+        // aberto pelo service worker, e quem fala com ele e' o content script do
+        // agente -- `abrirAgenteIAPro()` avisa a janela de topo por postMessage.
+        var htmlBtnAgenteIA = (restrictConfigValue('ferramentasia')) ?
+                            '<a class="botaoSEI '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_agenteia" data-spro-click="abrirAgenteIAPro" data-spro-args="'+argsPro()+'" '+(iconLabel ? '' : ' data-spro-tip="Agente de IA"')+' style="position: relative; margin-left: -3px; cursor: pointer;">'+
+                            '    <img class="infraCorBarraSistema" src="'+URL_SPRO+'icons/menu/botpro_icon.svg" alt="Agente de IA" title="Agente de IA">'+
+                            (iconLabel ?
+                            '    <span class="newIconTitle">Agente de IA</span>'+
+                            '' : '')+
+                            '</a>'
+                            : '';
+
+        // O Estudio de Fluxo e uma PAGINA em tela cheia, nao um painel lateral: o
+        // Chrome mostra um painel por vez, e abrir o estudio na sidebar fecharia o
+        // agente. Por isso aqui vale o link fixo das Ferramentas de PDF, e nao o
+        // postMessage do botao do agente.
+        //
+        // Icone SVG proprio pelo mesmo motivo do agente e das Ferramentas de PDF:
+        // os botoes vizinhos usam GIF 1x1 + <i> do Font Awesome com `color: #fff`
+        // em estilo inline, que vence a regra do tema. No SEI 4.1+/5, cuja barra
+        // de acoes tem fundo BRANCO, esse icone fica branco sobre branco e some --
+        // sem erro nenhum, so um espaco vazio com tooltip.
+        var htmlBtnEstudioFluxo = (restrictConfigValue('estudiofluxo')) ?
+                            '<a class="botaoSEI '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_estudiofluxo" href="'+URL_SPRO+'html/fluxos.html" target="_blank" rel="noopener" '+(iconLabel ? '' : ' data-spro-tip="Est\u00FAdio de Fluxo"')+' style="position: relative; margin-left: -3px;">'+
+                            '    <img class="infraCorBarraSistema" src="'+URL_SPRO+'icons/menu/fluxos.svg" alt="Est\u00FAdio de Fluxo" title="Est\u00FAdio de Fluxo">'+
+                            (iconLabel ?
+                            '    <span class="newIconTitle">Est\u00FAdio de Fluxo</span>'+
+                            '' : '')+
+                            '</a>'
+                            : '';
+
+        // Historico de Processos Visitados: o mesmo do item do menu lateral, ao lado do Estudio de Fluxo.
+        // Icone embutido (data URI): ele existe em todas as versoes, e o Estudio de Fluxo so no Lab.
+        var htmlBtnHistorico = (checkConfigValue('historicoproc')) ?
+                            '<a class="botaoSEI '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_historico" href="#" data-spro-click="getHistoryProcessosPro" data-spro-args="'+argsPro()+'" '+(iconLabel ? '' : ' data-spro-tip="Hist\u00F3rico de Processos Visitados"')+' style="position: relative; margin-left: -3px;">'+
+                            '    <img class="infraCorBarraSistema" src="'+iconeHistoricoBarraPro()+'" alt="Hist\u00F3rico de Processos Visitados" title="Hist\u00F3rico de Processos Visitados">'+
+                            (iconLabel ?
+                            '    <span class="newIconTitle">Hist\u00F3rico</span>'+
+                            '' : '')+
+                            '</a>'
+                            : '';
+
         var htmlBtnPrazo =  (checkConfigValue('gerenciarprazos')) ? 
-                            '<a class="botaoSEI botaoSEI_hide '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_Observe iconPrazo_new" '+(iconLabel ? '' : 'onmouseout="return infraTooltipOcultar();" onmouseover="return infraTooltipMostrar(\'Adicionar prazo\')"')+' onclick="addControlePrazo()" style="position: relative; margin-left: -3px;">'+
+                            '<a class="botaoSEI botaoSEI_hide '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_Observe iconPrazo_new" '+(iconLabel ? '' : ' data-spro-tip="Adicionar prazo"')+' data-spro-click="addControlePrazo" data-spro-args="'+argsPro()+'" style="position: relative; margin-left: -3px;">'+
                             '    <img class="infraCorBarraSistema" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" title="Adicionar prazo">'+
                             '    <span class="botaoSEI_iconBox">'+
                             '       <i class="fad fa-clock" style="font-size: 17pt; color: #fff;"></i>'+
@@ -1033,7 +1200,7 @@ function getNewTabProcesso() {
                             : '';
 
         var htmlBtnNaoLido =  (checkConfigValue('marcar_naolido')) ? 
-                            '<a class="botaoSEI botaoSEI_hide '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_Observe iconNaoLido" '+(iconLabel ? '' : 'onmouseout="return infraTooltipOcultar();" onmouseover="return infraTooltipMostrar(\'Marcar como n\u00E3o visualizado\')"')+' onclick="getProcessoNaoLido()" style="position: relative; margin-left: -3px;">'+
+                            '<a class="botaoSEI botaoSEI_hide '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_Observe iconNaoLido" '+(iconLabel ? '' : ' data-spro-tip="Marcar como n\u00E3o visualizado"')+' data-spro-click="getProcessoNaoLido" data-spro-args="'+argsPro()+'" style="position: relative; margin-left: -3px;">'+
                             '    <img class="infraCorBarraSistema" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" title="Marcar como n\u00E3o visualizado">'+
                             '    <span class="botaoSEI_iconBox">'+
                             '       <i class="fad fa-eye-slash" style="font-size: 17pt; color: #fff;"></i>'+
@@ -1044,7 +1211,7 @@ function getNewTabProcesso() {
                             '</a>'
                             : '';
 
-        htmlBtn =   '<a tabindex="451" class="botaoSEI botaoSEI_hide '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_Observe iconPro_newtab" '+(iconLabel ? '' : 'onmouseout="return infraTooltipOcultar();" onmouseover="return infraTooltipMostrar(\'Abrir Processos em Nova Aba\')"')+' onclick="openListNewTab(this)" style="position: relative; margin-left: -3px;">'+
+        htmlBtn =   '<a tabindex="451" class="botaoSEI botaoSEI_hide '+(iconLabel ? 'iconLabel' : '')+' '+(iconBoxSlim ? 'iconBoxSlim' : '')+' iconPro_Observe iconPro_newtab" '+(iconLabel ? '' : ' data-spro-tip="Abrir Processos em Nova Aba"')+' data-spro-click="openListNewTab" style="position: relative; margin-left: -3px;">'+
                     '    <img class="infraCorBarraSistema" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==" title="Abrir Processos em Nova Aba">'+
                     '    <span class="botaoSEI_iconBox">'+
                     '       <i class="fad fa-external-link-alt" style="font-size: 17pt; color: #fff;"></i>'+
@@ -1053,17 +1220,24 @@ function getNewTabProcesso() {
                     '    <span class="newIconTitle">Abrir Processos em Nova Aba</span>'+
                     '' : '')+
 
-                    '</a>'+htmlBtnAtiv+htmlBtnPrazo+htmlBtnTypes+htmlBtnUpload+htmlBtnNaoLido;
+                    '</a>'+htmlBtnAtiv+htmlBtnPrazo+htmlBtnTypes+htmlBtnUpload+htmlBtnFerramentasPdf+htmlBtnAgenteIA+htmlBtnEstudioFluxo+htmlBtnHistorico+htmlBtnNaoLido;
                     
         $(`${divComandos}${infraBarraComandos}`).each(function(){
             var _this = $(this);
                 _this.find('.iconPro_Observe').remove();
-                _this.append(htmlBtn);            
+                // O botao das Ferramentas de PDF nao tem .iconPro_Observe (ele
+                // aparece mesmo sem processo marcado), entao precisa do proprio
+                // remove -- senao duplica a cada reexecucao desta funcao.
+                _this.find('.iconPro_ferramentaspdf').remove();
+                _this.find('.iconPro_agenteia').remove();
+                _this.find('.iconPro_estudiofluxo').remove();
+                _this.find('.iconPro_historico').remove();
+                htmlPro(_this, htmlBtn, 'append');
         });
     }, 500);
 }
 function openListNewTab(this_) {
-    var listNewTag = $('#tblProcessosRecebidos, #tblProcessosGerados, #tblProcessosDetalhado').find(elemCheckbox+':checked').map(function(){ return $(this).val() }).get();
+    var listNewTag = $('#tblProcessosRecebidos, #tblProcessosGerados, #tblProcessosDetalhado').find(getElemCheckboxPro()+':checked').map(function(){ return $(this).val() }).get();
     if (listNewTag.length > 0) {
         $.each(listNewTag, function(index, value){
             var url = url_host+'?acao=procedimento_trabalhar&id_procedimento='+value;
@@ -1081,7 +1255,7 @@ function dialogChangeTypeProc(this_) {
         var htmlOption = $.map(arrayListTypesSEI.selectTipoProc, function(v){
             return '<option value="'+v.value+'">'+v.name+'</option>';
         });
-        $('#dialogBoxTipoProc').html(htmlOption);
+        htmlPro($('#dialogBoxTipoProc'), htmlOption.join(''));
         initChosenReplace('box_reload', $('#dialogBoxTipoProc')[0], true);
     });
 
@@ -1101,8 +1275,7 @@ function dialogChangeTypeProc(this_) {
                     '</div>';
 
     resetDialogBoxPro('dialogBoxPro');
-    dialogBoxPro = $('#dialogBoxPro')
-        .html(htmlBox)
+    dialogBoxPro = htmlPro($('#dialogBoxPro'), htmlBox)
         .dialog({
             title: "Alterar informa\u00E7\u00F5es do processso",
         	width: 600,
@@ -1123,19 +1296,19 @@ function changeTypeProc(this_) {
 }
 function getChangeTypeProc(idTypeProc, txtTypeProc) {
     var tableProc = $('#tblProcessosRecebidos, #tblProcessosGerados, #tblProcessosDetalhado');
-    var listProcs = tableProc.find(elemCheckbox+':checked').map(function(){ return $(this).val() }).get();
+    var listProcs = tableProc.find(getElemCheckboxPro()+':checked').map(function(){ return $(this).val() }).get();
     if (listProcs.length > 0) {
         var id_protocolo = listProcs[0];
         var tr = tableProc.find('tr#P'+id_protocolo+'');
         var td = tr.find('td.tagintable').eq(1);
             td.find('.sucessEdit').remove();
-            td.html(txtTypeProc+'<i class="fas fa-check azulColor sucessEdit" style="margin-left:10px;"></i>');
+            htmlPro(td, txtTypeProc+'<i class="fas fa-check azulColor sucessEdit" style="margin-left:10px;"></i>');
             updateDadosArvore('Consultar/Alterar Processo', 'selTipoProcedimento', idTypeProc, id_protocolo, function(){ 
                 td.find('.sucessEdit').remove();
-                td.append('<i class="fas fa-check-double azulColor sucessEdit" style="margin-left:10px;"></i>');
+                htmlPro(td, '<i class="fas fa-check-double azulColor sucessEdit" style="margin-left:10px;"></i>', 'append');
                 setTimeout(function(){ td.find('.sucessEdit').remove(); }, 2000);
                 setTimeout(function(){ 
-                        tr.find(elemCheckbox+':checked').trigger('click');
+                        tr.find(getElemCheckboxPro()+':checked').trigger('click');
                     var alink = tr.find('a[href*="controlador.php?acao=procedimento_trabalhar"]');
                     var txttooltip = alink.attr('onmouseover');
                     var tooltip = extractTooltipToArray(txttooltip);
@@ -1146,40 +1319,6 @@ function getChangeTypeProc(idTypeProc, txtTypeProc) {
     } else {
         resetDialogBoxPro('dialogBoxPro');
         alertaBoxPro('Sucess', 'check-circle', 'Informa\u00E7\u00F5es editadas com sucesso!');
-    }
-}
-function initPanelFavorites(TimeOut = 9000) {
-    if (TimeOut <= 0) { return; }
-    if (typeof localStorageRestorePro !== 'undefined' && typeof setPanelFavorites !== 'undefined' && typeof orderDivPanel !== 'undefined') { 
-        if (checkConfigValue('gerenciarfavoritos') && typeof getStoreFavoritePro() !== 'undefined' && getStoreFavoritePro().hasOwnProperty('favorites')) {
-            setTimeout(function(){ 
-                setPanelFavorites('insert');
-                if(typeof verifyConfigValue !== 'undefined' && verifyConfigValue('debugpage'))console.log('setPanelFavorites');
-            }, 500);
-        }
-    } else {
-        setTimeout(function(){ 
-            initPanelFavorites(TimeOut - 100); 
-            if(typeof verifyConfigValue !== 'undefined' && verifyConfigValue('debugpage'))console.log('Reload initPanelFavorites'); 
-        }, 500);
-    }
-}
-function checkLoadConfigSheets(TimeOut = 9000) {
-    if (TimeOut <= 0) { return; }
-    if (typeof checkConfigValue !== 'undefined') { 
-        if (
-            (checkConfigValue('gerenciarprojetos') && typeof spreadsheetIdProjetos_Pro !== 'undefined' && spreadsheetIdProjetos_Pro !== false && spreadsheetIdProjetos_Pro !== 'undefined') ||
-            (checkConfigValue('gerenciarformularios') && typeof spreadsheetIdFormularios_Pro !== 'undefined' && spreadsheetIdFormularios_Pro !== false && spreadsheetIdFormularios_Pro !== 'undefined') ||
-            (checkConfigValue('sincronizarprocessos') && typeof spreadsheetIdSyncProcessos_Pro !== 'undefined' && spreadsheetIdSyncProcessos_Pro !== false && spreadsheetIdSyncProcessos_Pro !== 'undefined')
-        ){
-            handleClientLoadPro();
-            // console.log('handleClientLoadPro');
-        }
-    } else {
-        setTimeout(function(){ 
-            checkLoadConfigSheets(TimeOut - 100); 
-            if(typeof verifyConfigValue !== 'undefined' && verifyConfigValue('debugpage'))console.log('Reload checkLoadConfigSheets'); 
-        }, 500);
     }
 }
 function orderDivPanel(html, idOrder, name) {
@@ -1208,17 +1347,33 @@ function insertDivPanelControleProc() {
     var statusIconHide = ( getOptionsPro(elementControleProc) == 'hide' ) ? 'display:none;' : '';
     var idControleProc = isNewSEI ? '.'+elementControleProc : '#'+elementControleProc;
     var idOrder = (getOptionsPro('orderPanelHome') && typeof jmespath !== 'undefined' && jmespath.search(getOptionsPro('orderPanelHome'), "[?name=='processosSEIPro'].index | length(@)") > 0) ? jmespath.search(getOptionsPro('orderPanelHome'), "[?name=='processosSEIPro'].index | [0]") : '';
-    var htmlIconTable =     '<i class="controleProcPro '+(localStorage.getItem('seiSlim') ? 'fad fa-folders' : 'fas fa-folder-open')+' cinzaColor" style="margin: 0 10px 0 0; font-size: 1.1em;"></i>';
-    var htmlToggleTable =   '<a class="controleProcPro newLink" id="'+elementControleProc+'_showIcon" onclick="toggleTablePro(\''+idControleProc+'\',\'show\')" onmouseover="return infraTooltipMostrar(\'Mostrar Tabela\');" onmouseout="return infraTooltipOcultar();" style="font-size: 11pt; '+statusIconShow+'"><i class="fas fa-plus-square cinzaColor"></i></a>'+
-                            '<a class="controleProcPro newLink" id="'+elementControleProc+'_hideIcon" onclick="toggleTablePro(\''+idControleProc+'\',\'hide\')" onmouseover="return infraTooltipMostrar(\'Recolher Tabela\');" onmouseout="return infraTooltipOcultar();" style="font-size: 11pt; '+statusIconHide+'"><i class="fas fa-minus-square cinzaColor"></i></a>';
+    // Mesmo desenho do titulo do painel Favoritos (favoritos/pagina/painel.ts): icone em SVG (cinza) e a seta de recolher.
+    var svgTituloPro = function (caminhos, tamanho) {
+        return '<svg viewBox="0 0 24 24" width="'+tamanho+'" height="'+tamanho+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="flex:none;vertical-align:middle">'+caminhos+'</svg>';
+    };
+    var htmlIconTable =     '<i class="controleProcPro cinzaColor" style="display:inline-flex;margin:0 8px 0 0;line-height:0;font-style:normal">'+
+                            svgTituloPro('<path d="M1.5 19V5.2A1.7 1.7 0 0 1 3.2 3.5h5.6l2.4 2.4h8.6A1.7 1.7 0 0 1 21.5 7.6V9.4H6.9a2.2 2.2 0 0 0-2.1 1.5z" fill="currentColor" opacity=".6" stroke="none"/>'+
+                                         '<path d="M1.9 20.2 5.3 11.3A1.7 1.7 0 0 1 6.9 10.2h15.3a1.1 1.1 0 0 1 1 1.5l-2.9 8.1a1.7 1.7 0 0 1-1.6 1.1H2.8a.95.95 0 0 1-.9-.7z" fill="currentColor" stroke="none"/>', 22)+
+                            '</i>';
+    var estiloSetaPro =     'background:none;border:0;cursor:pointer;color:inherit;line-height:0;padding:2px;margin-left:4px;';
+    var htmlToggleTable =   '<button type="button" class="controleProcPro spro-fav-recolher" id="'+elementControleProc+'_showIcon" data-spro-click="toggleTablePro" data-spro-args="'+argsPro(String(idControleProc), 'show')+'" title="Mostrar a lista de processos" aria-label="Mostrar a lista de processos" style="'+estiloSetaPro+statusIconShow+'">'+svgTituloPro('<path d="M6 9l6 6 6-6"/>', 18)+'</button>'+
+                            '<button type="button" class="controleProcPro spro-fav-recolher" id="'+elementControleProc+'_hideIcon" data-spro-click="toggleTablePro" data-spro-args="'+argsPro(String(idControleProc), 'hide')+'" title="Recolher a lista de processos" aria-label="Recolher a lista de processos" style="'+estiloSetaPro+statusIconHide+'">'+svgTituloPro('<path d="M6 15l6-6 6 6"/>', 18)+'</button>';
     var htmlDivPanel = '<div class="controleProcPro panelHomePro" style="display: inline-block; width: 100%;" id="processosSEIPro" data-order="'+idOrder+'"></div>';
     
     if (isNewSEI) $('#divFiltro, #collapseControle, #newFiltro, #divTabelaProcesso').addClass('collapseTabelaProcesso');
 
     if ($('.controleProcPro').length == 0) {
-        $('#divInfraBarraLocalizacao').css('width', '100%').addClass('titlePanelHome').append(htmlToggleTable).prepend(htmlIconTable);
+        var $barraLocalizacao = $('#divInfraBarraLocalizacao').css('width', '100%').addClass('titlePanelHome');
+        htmlPro($barraLocalizacao, htmlToggleTable, 'append');
+        htmlPro($barraLocalizacao, htmlIconTable, 'prepend');
         $(idControleProc).css({'width': '100%', 'display': statusView});
-        $('#panelHomePro').prepend(htmlDivPanel);
+        // No SEI novo o #divFiltro e um .row do Bootstrap (display: flex). O display 'initial' acima o
+        // transforma em bloco e os links "Visualizacao detalhada / Ver por..." ficam um embaixo do outro.
+        // Visivel, ele volta ao display do proprio SEI; escondido, segue com 'none' e .displayNone.
+        // O mesmo vale para o #collapseControle (barra de botoes, "collapse d-md-block"): o display inline anulava o
+        // recolhimento nativo abaixo de 768 px (botao "Exibir/Ocultar Botoes"); acima disso o d-md-block ja prevalece.
+        if (isNewSEI && statusView != 'none') $('#divFiltro, #collapseControle').css('display', '');
+        htmlPro($('#panelHomePro'), htmlDivPanel, 'prepend');
         $('#frmProcedimentoControlar').moveTo('#processosSEIPro');
         $('#divInfraBarraLocalizacao').moveTo('#processosSEIPro');
         if (isNewSEI && getOptionsPro(elementControleProc) == 'hide') $(idControleProc).addClass('displayNone');
@@ -1226,10 +1381,13 @@ function insertDivPanelControleProc() {
     }
 }
 function insertDivPanel() {
-    if ($('#panelHomePro').length == 0 && $('#tblMarcadores').length == 0) { 
-        $('#frmProcedimentoControlar').after('<div id="panelHomePro" style="display: inline-block; width: 100%;"></div>'); 
-        initSortDivPanel();
+    if ($('#tblMarcadores').length > 0) return;
+    if ($('#panelHomePro').length == 0) {
+        htmlPro($('#frmProcedimentoControlar'), '<div id="panelHomePro" style="display: inline-block; width: 100%;"></div>', 'after');
     }
+    // O painel novo de favoritos (favoritos/pagina/painel.ts) pode criar o #panelHomePro antes desta funcao rodar:
+    // o titulo do Controle de Processos (icone e recolher) e a ordenacao dos paineis continuam sendo montados aqui.
+    if ($('.controleProcPro').length == 0) initSortDivPanel();
 }
 function initSortDivPanel(TimeOut = 9000) {
     if (TimeOut <= 0) { return; }
@@ -1279,8 +1437,9 @@ function getTableProcessosCSV() {
                     '   <tbody>';
     var table = ($('#tblProcessosGerados').is(':visible')) ? $('#tblProcessosRecebidos, #tblProcessosGerados') : $('#tblProcessosRecebidos');
     var tableSelect = (table.find('tbody tr.infraTrMarcada').length > 0) ? table.find('tbody tr.infraTrMarcada') : table.find('tbody tr.infraTrClara');
+    var listaAcompEsp = getListaAcompanhamentoEspUnidadePro();
         tableSelect.each(function(){
-            var td = $(this).find('td');
+            var td = $(this).find('td:not(.spro-anotacao-coluna)');
             var id_protocolo = $(this).attr('id').replace('P', '');
             var etiqueta = td.eq(1).find('a[href*="andamento_marcador_gerenciar"]').attr('onmouseover');
             var etiqueta_array = (typeof etiqueta !== 'undefined' && etiqueta != '') ? extractAllTextBetweenQuotes(etiqueta) : false;
@@ -1292,6 +1451,7 @@ function getTableProcessosCSV() {
             var processo = td.eq(2).find('a[href*="procedimento_trabalhar"]');
             var descricao = processo.attr('onmouseover');
             var descricao_array = (typeof descricao !== 'undefined' && descricao != '') ? extractAllTextBetweenQuotes(descricao) : false;
+                if (descricao_array) descricao_array[0] = removePrefixoNaoVisualizadoPro(descricao_array[0]);
             var nr_processo = processo.text().trim();
             var url_processo = processo.attr('href');
             var atribuicao = td.eq(3).find('a[href*="procedimento_atribuicao_listar"]').text().trim();
@@ -1303,9 +1463,18 @@ function getTableProcessosCSV() {
             var desc_recebimento = (typeof info_array.descricao !== 'undefined') ? info_array.descricao.replaceAll(';','') : '-';
             var data_envio = (typeof info_array.datesend !== 'undefined' && info_array.datesend != '') ? moment(info_array.datesend, 'YYYY-MM-DD HH:mm:ss').format('DD/MM/YYYY HH:mm:ss') : '-';
             var desc_envio = (typeof info_array.descricaosend !== 'undefined') ? info_array.descricaosend.replaceAll(';','') : '-';
-            var unidade_envio = (typeof info_array.unidadesend !== 'undefined') ? info_array.unidadesend : '-';
-            var observacoes = (typeof info_array.observacoes !== 'undefined' && info_array.observacoes != '') ? $.map(info_array.observacoes, function(v){ if(v.unidade != '') return v.unidade+': '+v.observacao }) : '-';
-            var acompanhamento_especial = (typeof info_array.acompanhamentoesp !== 'undefined') ? info_array.acompanhamentoesp : '-';
+            // Como nas demais colunas, ';' (o separador do CSV) sai do valor: senao desloca as colunas da linha.
+            var unidade_envio = (typeof info_array.unidadesend !== 'undefined' && info_array.unidadesend !== null) ? String(info_array.unidadesend).replaceAll(';','') : '-';
+            var observacoes = (typeof info_array.observacoes !== 'undefined' && info_array.observacoes != '') ? $.map(info_array.observacoes, function(v){ if(v.unidade != '') return v.unidade+': '+v.observacao }).join(',').replaceAll(';','') : '-';
+            // Valor coletado da arvore (SEI 3) como antes; sem ele, o grupo da lista da unidade, escapado so para HTML (a
+            // planilha e montada como tabela HTML e lida pelo texto das celulas).
+            var acompanhamento_coletado = (typeof info_array.acompanhamentoesp !== 'undefined' && info_array.acompanhamentoesp !== null) ? info_array.acompanhamentoesp : '';
+            var acompanhamento_lista = (acompanhamento_coletado == '') ? getGrupoListaAcompanhamentoEspPro(url_processo, listaAcompEsp) : '';
+            // Aqui o valor ja esta escapado para HTML: sai o ';' do texto, mas nao o que fecha uma entidade (&amp; &#039;).
+            var acompanhamento_especial = String((acompanhamento_coletado != '') ? acompanhamento_coletado
+                                        : (acompanhamento_lista != '') ? acompanhamento_lista.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                                        : ((typeof info_array.acompanhamentoesp === 'string') ? info_array.acompanhamentoesp : '-'))
+                                        .replace(/(&#?\w+;)|;/g, function(m, entidade){ return entidade || ''; });
 
                 htmlTable +=    '       <tr>'+
                                 '           <td>'+id_protocolo+'</td>'+
@@ -1411,11 +1580,13 @@ function setTableSorterHome() {
                    if (isNewSEI) {
                         tableSorterHome.find('th:nth-child(2)').each(function(){
                             var _this = $(this);
-                            if (_this.attr('colspan') == 3) {
-                                    _this.removeAttr('colspan');
+                            if (_this.attr('colspan') == 3 || _this.attr('data-spro-colspan') == 3) {
+                                var anotacaoColuna = _this.attr('data-spro-colspan') == 3;
+                                    _this.removeAttr('colspan data-spro-colspan');
                                 var beforeTh = _this.clone().text('');
                                 var aftereTh = _this.clone().text('');
                                     _this.before(beforeTh);
+                                    if (anotacaoColuna) _this.before($('<th class="infraTh spro-anotacao-coluna" scope="col">Anota&ccedil;&atilde;o</th>'));
                                     _this.after(aftereTh);
                             }
                         });
@@ -1435,7 +1606,8 @@ function setTableSorterHome() {
                     
                     var elemID = $(this).attr('id');
                     var _this = $('#'+$(this).attr('id'));
-                    var sortListArray = (typeof sortListSaved !== 'undefined' && sortListSaved && typeof sortListSaved[elemID] !== 'undefined') ? sortListSaved[elemID].sortList : [];
+                    var estadoAnotacao = migrarEstadoAnotacao(_this);
+                    var sortListArray = estadoAnotacao ? estadoAnotacao.sortList : (typeof sortListSaved !== 'undefined' && sortListSaved && typeof sortListSaved[elemID] !== 'undefined') ? sortListSaved[elemID].sortList : [];
                     var configSorter = {
                         sortLocaleCompare : true,
                         textExtraction: {
@@ -1496,6 +1668,12 @@ function setTableSorterHome() {
                         }
                     };
                     
+                    // A coluna opcional nao altera a identidade das celulas nativas.
+                    var extratoresNativos = configSorter.textExtraction;
+                    configSorter.textExtraction = function(elem, table) {
+                        var indice = $(elem).parent().children('td:not(.spro-anotacao-coluna)').index(elem);
+                        return extratoresNativos[indice] ? extratoresNativos[indice](elem, table, indice) : $(elem).text().trim();
+                    };
                     _this.find("thead th:eq(0)").data("sorter", false);
                     var tableHomeThis = _this.tablesorter(configSorter).on("sortEnd", function (event, data) {
                             checkboxRangerSelectShift();
@@ -1513,11 +1691,11 @@ function setTableSorterHome() {
                     var filter = _this.find('.tablesorter-filter-row').get(0);
                     if (typeof filter !== 'undefined') {
                         setTimeout(function(){ 
-                            var htmlFilter =    '<a class="newLink filterTableProcessos '+(_this.find('tr.tablesorter-filter-row').hasClass('hideme') ? '' : 'newLink_active')+'" onclick="initFilterTableProcessos(this)" onmouseover="return infraTooltipMostrar(\'Pesquisar na tabela\');" onmouseout="return infraTooltipOcultar();" style="left: 0; top: -20px; position: absolute;">'+
+                            var htmlFilter =    '<a class="newLink filterTableProcessos '+(_this.find('tr.tablesorter-filter-row').hasClass('hideme') ? '' : 'newLink_active')+'" data-spro-click="initFilterTableProcessos" data-spro-tip="Pesquisar na tabela" style="left: 0; top: -20px; position: absolute;">'+
                                                 '   <i class="fas fa-search cinzaColor" style="padding-right: 3px; cursor: pointer; font-size: 12pt;"></i>'+
                                                 '</a>';
                             _this.find('thead .filterTableProcessos').remove();
-                            _this.find('thead').prepend(htmlFilter);
+                            htmlPro(_this.find('thead'), htmlFilter, 'prepend');
                             observerFilterHome.observe(filter, {
                                 attributes: true
                             });
@@ -1539,8 +1717,9 @@ function setTableSorterHome() {
                 }
                 var filterStore = (typeof tableHomePro[0] !== 'undefined' && typeof tableHomePro[0][0] !== 'undefined') ? $.tablesorter.storage(tableHomePro[0][0], 'tablesorter-filters') : [];
                 if (typeof filterStore !== 'undefined' && filterStore !== null && filterStore.length > 0) {
-                    var filterUser = filterStore[3];
+                    var filterUser = filterStore[tableHomePro[0].find('td.spro-anotacao-coluna').length ? 4 : 3];
                         filterUser = (typeof filterUser !== 'undefined' && filterUser !== null) ? filterUser.replace('(','').replace(')','') : false;
+                        filterUser = (filterUser == '""') ? 'sem-atribuicao' : filterUser;
                     if (filterUser) {
                         $('#filterTableHome').val(filterUser).trigger('chosen:updated');
                     }
@@ -1581,7 +1760,7 @@ function forceTableHomeDestroy(Timeout = 3000) {
 }
 function forceOnLoadBody() {
     var onload = new Function($('body').attr('onload'));
-    if (isNewSEI && typeof $.modalLink === 'undefined' && !$('.sparkling-modal-frame').length) {
+    if (typeof isNewSEI !== 'undefined' && isNewSEI && typeof $.modalLink === 'undefined' && !$('.sparkling-modal-frame').length) {
         $.get($('script[src*="jquery.modalLink"]').attr('src'), function(){
             onload();
         });
@@ -1697,7 +1876,7 @@ function initReloadModalLink(TimeOut = 9000) {
 }
 function initReplaceNewIcons(TimeOut = 9000) {
     if (typeof isNewSEI !== 'undefined' && isNewSEI) $(divComandos+' a').addClass('botaoSEI');
-    if (localStorage.getItem('seiSlim') === null || (TimeOut <= 0 || parent.window.name != '')) { return; }
+    if (localStorage.getItem('seiSlim') === null || (TimeOut <= 0 || (typeof isJanelaAuxiliarPro === 'function' ? isJanelaAuxiliarPro(parent) : parent.window.name != ''))) { return; }
     if (typeof replaceNewIcons === 'function') {
         replaceNewIcons($(`${infraBarraComandos} a.botaoSEI`));
     } else {
@@ -1708,7 +1887,7 @@ function initReplaceNewIcons(TimeOut = 9000) {
     }
 }
 function initObserveUrlChange(TimeOut = 9000) {
-    if (TimeOut <= 0 || parent.window.name != '') { return; }
+    if (TimeOut <= 0 || (typeof isJanelaAuxiliarPro === 'function' ? isJanelaAuxiliarPro(parent) : parent.window.name != '')) { return; }
     if (typeof parent.verifyConfigValue === 'function') {
         setObserveUrlChange();
     } else {
@@ -1722,7 +1901,7 @@ function setObserveUrlChange() {
     if (parent.verifyConfigValue('urlamigavel')) {
         $(window).bind('hashchange', function() {
             var ifrArvore = $('#ifrArvore').contents();
-            var sourceLink = ifrArvore.find('.infraArvoreNoSelecionado').eq(0).closest(`a[target="${ifrVisualizacao_}"]`);
+            var sourceLink = ifrArvore.find('.infraArvoreNoSelecionado').eq(0).closest(`a[target="${targetIframeVisualizacao_}"]`);
             var nrSEI = (typeof sourceLink !== 'undefined' && sourceLink !== null) ? getNrSei(sourceLink.text().trim()) : false;
                 nrSEI = (nrSEI == '') ? false : nrSEI;
             var nrSEI_URL = (window.location.hash.indexOf('@') !== -1) ? window.location.hash.replace('#','').split('@')[1] : false;
@@ -1805,6 +1984,7 @@ function getPanelProc(this_) {
     setOptionsPro('panelProcessosView', mode);
 }
 function initAddKanbanProc(type = storeGroupTablePro(), loop = 3, TimeOut = 9000) {
+    if (document.documentElement.hasAttribute('data-spro-grade')) return; // visao nova do controle (grade-controle) assume filtro, agrupamento e quadro
     if (TimeOut <= 0) { return; }
     if (typeof jKanban !== 'undefined') { 
         addKanbanProc(type, loop);
@@ -1817,6 +1997,7 @@ function initAddKanbanProc(type = storeGroupTablePro(), loop = 3, TimeOut = 9000
     }
 }
 function addKanbanProc(type = storeGroupTablePro(), loop = 3) {
+    if (document.documentElement.hasAttribute('data-spro-grade')) return; // visao nova do controle (grade-controle) assume filtro, agrupamento e quadro
     if (typeof jKanban === 'undefined') $.getScript(URL_SPRO+"js/lib/jkanban.min.js");
     if (!type || type == 'all' || type == '') {
         setOptionsPro('panelProcessosView', 'Tabela');
@@ -1841,15 +2022,29 @@ function addKanbanProc(type = storeGroupTablePro(), loop = 3) {
                 $('#processosProActions [data-value="Quadro"] i').attr('class','fas fa-spinner fa-spin');
             }
         } else if (type == 'tags') {
-            if (getOptionsPro('listaMarcadores') && getOptionsPro('listaMarcadores').length > 0) {
+            // Com a lista em cache, rele do SEI antes de montar (listaMarcadoresAtualizadaPro); se a busca
+            // nao responder nas tentativas, monta com o cache (loop esgotado).
+            if (getOptionsPro('listaMarcadores') && getOptionsPro('listaMarcadores').length > 0 && (listaMarcadoresAtualizadaPro || loop <= 0)) {
                 $('#processosProActions [data-value="Quadro"] i').attr('class','fas fa-project-diagram');
                 var itensKanban = $.map(getOptionsPro('listaMarcadores'),function(v){
                     return v.name;
                 });
                 itensKanban.unshift('');
             } else if (loop > 0) {
-                getAjaxListaMarcador();
-                setTimeout(function(){ initAddKanbanProc(type, loop-1); }, 2000);
+                // Monta assim que a lista chega do SEI; o setTimeout so vale como nova tentativa se ela nao chegar.
+                // Nenhum dos dois monta se o usuario ja voltou para a Tabela nesse meio tempo.
+                var tentativaKanbanTags = {feita: false};
+                var proximaTentativaKanbanTags = function(){
+                    if (tentativaKanbanTags.feita) return;
+                    tentativaKanbanTags.feita = true;
+                    if (getOptionsPro('panelProcessosView') == 'Quadro') {
+                        initAddKanbanProc(type, loop-1);
+                    } else {
+                        $('#processosProActions [data-value="Quadro"] i').attr('class','fas fa-project-diagram');
+                    }
+                };
+                getAjaxListaMarcador(proximaTentativaKanbanTags);
+                setTimeout(proximaTentativaKanbanTags, 2000);
                 $('#processosProActions [data-value="Quadro"] i').attr('class','fas fa-spinner fa-spin');
             }
         } else {
@@ -1874,11 +2069,11 @@ function addKanbanProc(type = storeGroupTablePro(), loop = 3) {
                             title: nameLabel,
                             id_protocolo: String(id_protocolo),
                             processo: linkProc.text(),
-                            especificacao: tip ? tip[0] : false,
+                            especificacao: tip ? removePrefixoNaoVisualizadoPro(tip[0]) : false,
                             tipo: tip ? tip[1] : false,
-                            html_icons: $(this).find('td').eq(1).html(),
-                            html_proc: $(this).find('td').eq(2).html(),
-                            html_atribuicao: $(this).find('td').eq(3).html(),
+                            html_icons: $(this).find('td:not(.spro-anotacao-coluna)').eq(1).html(),
+                            html_proc: $(this).find('td:not(.spro-anotacao-coluna)').eq(2).clone().find('.spro-anotacao').remove().end().html(),
+                            html_atribuicao: $(this).find('td:not(.spro-anotacao-coluna)').eq(3).html(),
                             html_prazo: $(this).find('td.prazoBoxDisplay').html(),
                             color: $(this).data('color') ? $(this).css('color') : false
                         }
@@ -1993,10 +2188,10 @@ function addKanbanProc(type = storeGroupTablePro(), loop = 3) {
                                     if (targetEl != 'SemGrupo') {
                                         var targetAtribuicao = '(<a href="'+linkAtribuicao+'" title="Atribu\u00EDdo para '+targetEl+'" class="ancoraSigla">'+targetEl+'</a>)';
                                         elemUser.html(targetAtribuicao);
-                                        tableProc.find('tr[id="P'+id_protocolo+'"]').find('td').eq(3).html(targetAtribuicao);
+                                        tableProc.find('tr[id="P'+id_protocolo+'"]').find('td:not(.spro-anotacao-coluna)').eq(3).html(targetAtribuicao);
                                     } else {
                                         elemUser.html('');
-                                        tableProc.find('tr[id="P'+id_protocolo+'"]').find('td').eq(3).html('');
+                                        tableProc.find('tr[id="P'+id_protocolo+'"]').find('td:not(.spro-anotacao-coluna)').eq(3).html('');
                                     }
                                     elemProc.find('i.fa-sync').remove();
                                     elemProc.prepend('<i class="fas fa-check-double verdeColor" style="margin-right: 5px;"></i>');
@@ -2012,8 +2207,16 @@ function addKanbanProc(type = storeGroupTablePro(), loop = 3) {
 
                         var arrayMarcador = listMarcadores ? jmespath.search(listMarcadores, "[?name=='"+targetEl+"'] | [0]") : false;  
                         var valueMarcador = arrayMarcador !== null && arrayMarcador ? arrayMarcador.value : false;  
+                        // No SEI 4.1 e no 5 o processo pode ter varios marcadores, um icone cada: o que vale e o do marcador da
+                        // coluna de origem (o mesmo criterio de getListTypes). Sem ele (SEI 3, um marcador so), todos, como antes.
+                        var filtroIconeTagOrigem = function(){
+                            var tipIcone = $(this).attr('onmouseover');
+                            return (typeof tipIcone !== 'undefined' && tipIcone.indexOf("','") !== -1 && getTagName(tipIcone.split("','")[1].replace("');",""), type) == sourceEl);
+                        };
                         var elemIconTag = elemIcons.find('a[href*="acao=andamento_marcador_gerenciar"]');
-                        var elemIconTagTable = tableProc.find('tr[id="P'+id_protocolo+'"]').find('td').eq(1).find('a[href*="acao=andamento_marcador_gerenciar"]');
+                            elemIconTag = elemIconTag.filter(filtroIconeTagOrigem).length ? elemIconTag.filter(filtroIconeTagOrigem).first() : elemIconTag;
+                        var elemIconTagTable = tableProc.find('tr[id="P'+id_protocolo+'"]').find('td:not(.spro-anotacao-coluna)').eq(1).find('a[href*="acao=andamento_marcador_gerenciar"]');
+                            elemIconTagTable = elemIconTagTable.filter(filtroIconeTagOrigem).length ? elemIconTagTable.filter(filtroIconeTagOrigem).first() : elemIconTagTable;
                         var valueText = elemIconTag.attr('onmouseover');
                             valueText = (typeof valueText !== 'undefined') ? extractTooltipToArray(valueText) : false;
                             valueText = valueText ? valueText[0] : false;
@@ -2024,8 +2227,17 @@ function addKanbanProc(type = storeGroupTablePro(), loop = 3) {
                                     {element: 'txaTexto', value: valueText},
                                     {element: 'hdnIdMarcador', value: (targetEl == 'SemGrupo') ? '' : valueMarcador}
                                 ];
-
-                                updateDadosArvoreMult('Gerenciar Marcador', valuesIframe, id_protocolo, function(){ 
+                                var movimentoKanbanTags = kanbanProcessosMoving;
+                                elemProc.find('i.fa-check-double, i.fa-times').remove();
+                                elemProc.prepend('<i class="fas fa-sync fa-spin cinzaColor" style="margin-right: 5px;"></i>');
+                                // SEI 4.1 e 5: mover de coluna inclui o marcador da coluna de destino e tira o da coluna de origem
+                                // (os outros marcadores do processo ficam); a confirmacao so aparece depois que o SEI grava.
+                                // O nome da listagem vem sem escape e sem " - DESATIVADO"; o da coluna, do tooltip da tela inicial
+                                // (escapado para HTML e JavaScript, com o sufixo): os dois passam por normalizarNomeMarcadorPro.
+                                var tipIconeOrigem = elemIconTag.filter(filtroIconeTagOrigem).first().attr('onmouseover');
+                                var tagOrigem = (typeof tipIconeOrigem !== 'undefined') ? getTagName(normalizarNomeMarcadorPro(tipIconeOrigem.split("','")[1].replace("');","")), type) : sourceEl;
+                                var removerMarcadorOrigem = (sourceEl != 'SemGrupo') ? function(marcador){ return getTagName(normalizarNomeMarcadorPro(marcador.name), type) == tagOrigem; } : false;
+                                setMarcadorProcessoPro(id_protocolo, valuesIframe, removerMarcadorOrigem, function(){ 
                                     var arrayListMarcadores = sessionStorageRestorePro('dadosMarcadoresProcessoPro');
                                     var styleMarcador = arrayListMarcadores && valueMarcador ? jmespath.search(arrayListMarcadores, "[?icon=='"+arrayMarcador.img+"'] | [0].style") : null;
                                         styleMarcador = styleMarcador !== null ? styleMarcador : '';
@@ -2035,7 +2247,7 @@ function addKanbanProc(type = storeGroupTablePro(), loop = 3) {
                                     } else if (targetEl != 'SemGrupo' && sourceEl == 'SemGrupo') {
                                         var targetMarcador = '<a href="#controlador.php?acao=andamento_marcador_gerenciar&acao_origem=procedimento_controlar&acao_retorno=procedimento_controlar&id_procedimento='+id_protocolo+'" onmouseover="return infraTooltipMostrar(\''+valueText+'\',\''+titleSource+'\');" onmouseout="return infraTooltipOcultar();" data-color="true" style="'+styleMarcador+'"><img src="'+arrayMarcador.img+'" class="imagemStatus"></a>';
                                             elemIcons.append(targetMarcador);
-                                            tableProc.find('tr[id="P'+id_protocolo+'"]').find('td').eq(1).append(targetMarcador);
+                                            tableProc.find('tr[id="P'+id_protocolo+'"]').find('td:not(.spro-anotacao-coluna)').eq(1).append(targetMarcador);
                                     } else if (targetEl == 'SemGrupo') {
                                         elemIconTag.remove();
                                         elemIconTagTable.remove();
@@ -2044,6 +2256,28 @@ function addKanbanProc(type = storeGroupTablePro(), loop = 3) {
                                     elemProc.prepend('<i class="fas fa-check-double verdeColor" style="margin-right: 5px;"></i>');
                                     setTimeout(function(){ elemProc.find('i.fa-check-double').remove(); }, 2000);
                                     getAllMarcadoresHome();
+                                }, function(){
+                                    // Nada confirmado no SEI: devolve o processo para a coluna de origem e avisa no cartao.
+                                    elemProc.find('i.fa-sync').remove();
+                                    if (movimentoKanbanTags) {
+                                        // Move o proprio cartao de volta. cancelMoveKanbanItensProc recria o cartao a partir de
+                                        // options.boards, que o jKanban nao atualiza ao arrastar: depois de um movimento anterior
+                                        // o cartao nao esta mais la na coluna de origem e removeElement(undefined) dava TypeError.
+                                        try {
+                                            var cartaoMovido = $('#processosKanban .kanban-item[data-eid="'+id_protocolo+'"]');
+                                            var colunaOrigem = $('#processosKanban .kanban-board').filter(function(){ return $(this).attr('data-id') == movimentoKanbanTags.source; }).find('.kanban-drag').first();
+                                            if (cartaoMovido.length && colunaOrigem.length && cartaoMovido.parent()[0] !== colunaOrigem[0]) {
+                                                var cartaoSeguinte = colunaOrigem.children().eq(movimentoKanbanTags.order);
+                                                if (cartaoSeguinte.length) { cartaoMovido.insertBefore(cartaoSeguinte); } else { colunaOrigem.append(cartaoMovido); }
+                                            }
+                                            updateOrderKanbanBoardProc();
+                                            updateCountKanbanBoardProc();
+                                        } catch(e) { console.error(e); }
+                                    }
+                                    var elemProcErro = $('#processosKanban .kanban-item[data-eid="'+id_protocolo+'"]').find('.kanban-content span[data-type="proc"]');
+                                        elemProcErro = elemProcErro.length ? elemProcErro : elemProc;
+                                        elemProcErro.prepend('<i class="fas fa-times vermelhoColor" style="margin-right: 5px;"></i>');
+                                    setTimeout(function(){ elemProcErro.find('i.fa-times').remove(); }, 2000);
                                 });
                             }
 
@@ -2157,19 +2391,40 @@ function updateCountKanbanBoardProc() {
             elemBoard.attr('data-collapse',v.collapse).find('.kanban-title-board').attr('data-count',countBoard).after(iconCollapse);
     });
 }
+// O grupo vem escapado para JavaScript e HTML (formatarParametrosJavaScript do SEI, tambem o lido da lista). O
+// onmouseover antigo decodificava as duas camadas (atributo e string JavaScript); o data-spro-tip-titulo so a do
+// atributo. Desfaz a de JavaScript -- o tooltip recebe o grupo escapado so para HTML, como antes -- e escapa
+// para o atributo.
+function tituloGrupoAcompEspPro(acompanhamentoesp) {
+    var soHtml = String(acompanhamentoesp).replace(/\\(.)/g, function (m, c) { return c === 'n' ? '\n' : (c === 'r' ? '\r' : c); });
+    return soHtml.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
 function addAcompanhamentoEspIcon() {
     var storeRecebimento = (typeof localStorageRestorePro !== 'undefined' &&  typeof localStorageRestorePro('configDataRecebimentoPro') !== 'undefined' && !$.isEmptyObject(localStorageRestorePro('configDataRecebimentoPro')) ) ? localStorageRestorePro('configDataRecebimentoPro') : [];
     var array_procedimentos = [];
+    var listaAcompEsp = getListaAcompanhamentoEspUnidadePro();
     $('.acompanhamentoesp_icon').remove();
     $('#tblProcessosRecebidos, #tblProcessosGerados, #tblProcessosDetalhado').find('a.processoVisualizado').each(function(i) {
-      var acompanhamentoesp = getArrayProcessoRecebido($(this).attr('href')).acompanhamentoesp;
+      // No SEI 4.1 e no 5 a arvore nao traz mais o grupo: vem da lista de acompanhamentos da unidade.
+      var acompanhamentoesp = getGrupoAcompanhamentoEspPro($(this).attr('href'), listaAcompEsp);
             acompanhamentoesp = (typeof acompanhamentoesp !== 'undefined' && acompanhamentoesp !== null && acompanhamentoesp != '') ? acompanhamentoesp : false;
         if (acompanhamentoesp) {
-            $(this).closest('tr').find('td').eq(1).append('<a class="acompanhamentoesp_icon" onmouseover="return infraTooltipMostrar(\'Acompanhamento Especial\',\''+acompanhamentoesp+'\');" onmouseout="return infraTooltipOcultar();"><i class="fas fa-eye azulColor"><i></a>');
+            var tooltipGrupo = tituloGrupoAcompEspPro(acompanhamentoesp);
+            htmlPro($(this).closest('tr').find('td:not(.spro-anotacao-coluna)').eq(1), '<a class="acompanhamentoesp_icon" data-spro-tip="Acompanhamento Especial" data-spro-tip-titulo="'+tooltipGrupo+'"><i class="fas fa-eye azulColor"><i></a>', 'append');
         }
     });
+    checkListaAcompanhamentoEspIconPro();
 }
 function addControlePrazo(this_ = false) {
+    // Modulo novo (prazos/ em TS): com a marca no <html> ele desenha a coluna e abre o modal. A ponte entre os
+    // mundos e feita so com strings: o id da linha (ou vazio, para as linhas marcadas) e um CustomEvent.
+    if (document.documentElement.getAttribute('data-spro-prazos') === '1') {
+        var sproRow = this_ ? $(this_).closest('tr[id^="P"], .kanban-item') : [];
+        var sproId = sproRow.length ? (sproRow.attr('data-eid') || String(sproRow.attr('id') || '').replace(/^P/, '')) : '';
+        document.documentElement.setAttribute('data-spro-prazos-alvo', sproId);
+        document.dispatchEvent(new CustomEvent('spro-prazos-abrir'));
+        return false;
+    }
     var dateRef = moment().format('YYYY-MM-DD');
     var timeRef = '23:59';
     var dueSetDate = true;
@@ -2186,7 +2441,7 @@ function addControlePrazo(this_ = false) {
         var _this = $(this_);
         if (_this.closest('.kanban-item').length) {
             var id = _this.closest('.kanban-item').attr('data-eid');
-            $('#P'+id+' td.prazoBoxDisplay [onclick="addControlePrazo(this)"]').trigger('click');
+            $('#P'+id+' td.prazoBoxDisplay [onclick="addControlePrazo(this)"], #P'+id+' td.prazoBoxDisplay [data-spro-click="addControlePrazo"]').trigger('click');
             // console.log(id);
             return false;
         }
@@ -2207,7 +2462,7 @@ function addControlePrazo(this_ = false) {
             textControle = (typeof _data.timeSorter !== 'undefined') ? 'Alterar' : textControle;
             dueSetDate = (typeof _data.duesetdate !== 'undefined') ? _data.duesetdate : dueSetDate;
 
-            _this.closest('table').find('thead th a[onclick*="setSelectAllTr"]').data('index',1).trigger('click');
+            _this.closest('table').find('thead th a[onclick*="setSelectAllTr"], thead th a[data-spro-click="setSelectAllTr"]').data('index',1).trigger('click');
             _parent.find('input[type="checkbox"]').trigger('click');
             textTag = (typeof _data.timeSorter !== 'undefined') ? textTag.replace(moment(_data.timeSorter, 'YYYY-MM-DD HH:mm').format('DD/MM/YYYY HH:mm'), '').replace('Ate ', '').trim() : textTag;
             textTag = (typeof textTag !== 'undefined' && textTag !== null && textTag != '') ? textTag.replace(/\\n/g, "") : '';
@@ -2222,9 +2477,9 @@ function addControlePrazo(this_ = false) {
                     '               Controlar vencimento?'+
                     '          </td>'+
                     '          <td>'+
-                    '              <div class="onoffswitch" style="float: right;">'+
-                    '                  <input type="checkbox" onchange="configDatesSwitchChangeHome(this)" name="onoffswitch" class="onoffswitch-checkbox" id="configDatesBox_duesetdate" data-type="duesetdate" tabindex="0" '+(dueSetDate ? 'checked' : '')+'>'+
-                    '                  <label class="onoff-switch-label" for="configDatesBox_duesetdate"></label>'+
+                    '              <div class="infraAncoraSigla" style="float: right;">'+
+                    '                  <input type="checkbox" onchange="configDatesSwitchChangeHome(this)" name="infraAncoraSigla" class="infraLinkOrgao" id="configDatesBox_duesetdate" data-type="duesetdate" tabindex="0" '+(dueSetDate ? 'checked' : '')+'>'+
+                    '                  <label class="infraAreaDados" for="configDatesBox_duesetdate"></label>'+
                     '              </div>'+
                     '          </td>'+
                     '      </tr>'+
@@ -2282,7 +2537,7 @@ function addControlePrazo(this_ = false) {
             open: function() {
                 var listaMarcadores = getOptionsPro('listaMarcadores');
                 var listaMarcadores_unidade = getOptionsPro('listaMarcadores_unidade');
-                if (listaMarcadores && listaMarcadores_unidade == $('#selInfraUnidades').val()) {
+                if (listaMarcadores && listaMarcadores_unidade == $('#selInfraUnidades').val() && listaMarcadoresAtualizadaPro) {
                     var htmlOptions = $.map(listaMarcadores, function(v){
                                         var selected = (tagName && tagName == v.name) ? 'selected' : '';
                                         return '<option data-img-src="'+v.img+'" value="'+v.value+'" '+selected+'>'+v.name+'</option>';
@@ -2311,7 +2566,7 @@ function addControlePrazo(this_ = false) {
                 }
             },
             close: function() {
-                if (this_) _this.closest('table').find('thead th a[onclick*="setSelectAllTr"]').data('index',1).trigger('click');
+                if (this_) _this.closest('table').find('thead th a[onclick*="setSelectAllTr"], thead th a[data-spro-click="setSelectAllTr"]').data('index',1).trigger('click');
             },
             buttons: btnDialogBoxPro
     });
@@ -2362,6 +2617,12 @@ function setPrazoMarcador(mode, this_, form, href, param = false, callback = fal
                         }
                     });
                     paramTag['txaTexto'] = (mode == 'remove') ? '' : dateSubmit;
+                    // O txaTexto vai com escapeComponent (= escape()), que transforma o que nao cabe em ISO-8859-1
+                    // (travessao e aspas curvas colados do Word) em %u2014/%u201C: o PHP nao decodifica e o SEI gravava
+                    // o texto literal no marcador. Mesma tabela do Processos em Lote (procLote_paraLatin1, init.js).
+                    paramTag['txaTexto'] = (typeof procLote_paraLatin1 === 'function')
+                        ? procLote_paraLatin1(paramTag['txaTexto'])
+                        : paramTag['txaTexto'].replace(/[\s\S]/g, function(c) { return (c.charCodeAt(0) < 256) ? c : ''; });
                     paramTag['hdnIdMarcador'] = _tagSelected;
 
                     var postDataTag = '';
@@ -2398,7 +2659,7 @@ function setPrazoMarcador(mode, this_, form, href, param = false, callback = fal
                                 $.each(tagResult, function(i, v){
                                     var _dateConfig = moment(_dateRef, 'YYYY-MM-DD HH:mm').format('YYYY-MM-DD HH:mm:ss');
                                     var tr = $('tr#P'+v.id_procedimento);
-                                    var td = tr.find('td').eq(1);
+                                    var td = tr.find('td:not(.spro-anotacao-coluna)').eq(1);
                                     td.find('a[href*="andamento_marcador_gerenciar"]').remove();
                                     td.append(v.html);
                                     if (mode == 'add') {
@@ -2435,7 +2696,7 @@ function setPrazoMarcador(mode, this_, form, href, param = false, callback = fal
                                         setControlePrazo();
                                     }
                                 });
-                                if (this_) tblProcessos.find('thead th a[onclick*="setSelectAllTr"]').data('index',1).trigger('click');
+                                if (this_) tblProcessos.find('thead th a[onclick*="setSelectAllTr"], thead th a[data-spro-click="setSelectAllTr"]').data('index',1).trigger('click');
                                 setTimeout(function(){ 
                                     if(typeof verifyConfigValue !== 'undefined' && verifyConfigValue('debugpage'))console.log('Reload tableHomeDestroy');
                                     tableHomeDestroy(true);
@@ -2449,6 +2710,12 @@ function setPrazoMarcador(mode, this_, form, href, param = false, callback = fal
         resetDialogBoxPro('dialogBoxPro');
     }
 }
+// A lista de marcadores da unidade fica guardada no navegador (optionsPro.listaMarcadores) e so era refeita
+// quando alguma tela nao a encontrava: marcadores criados depois nao apareciam no quadro por marcadores
+// (nem nas caixas do painel e do controle de prazo no SEI 3), e cada computador mostrava a lista da ultima
+// vez que a buscou. Esta marca diz se a lista ja foi relida do SEI neste carregamento da pagina; enquanto
+// nao foi, quem a usa busca de novo e so recorre ao que esta guardado se a busca falhar.
+var listaMarcadoresAtualizadaPro = false;
 function getListaMarcadores(html) {
     var indexSelected = 0;
     var selectTags = html.find('#selMarcador').find('option').map(function(i, v){ 
@@ -2460,6 +2727,7 @@ function getListaMarcadores(html) {
         if (selectTags.length > 0) {
             setOptionsPro('listaMarcadores',selectTags);
             setOptionsPro('listaMarcadores_unidade',$('#selInfraUnidades').val());
+            listaMarcadoresAtualizadaPro = true;
         }
     return {array: selectTags, indexSelected: indexSelected};
 }
@@ -2494,10 +2762,10 @@ function configDatesSwitchChangeHome(this_) {
 function getMapaControleProcesso() {
     return $('#tblProcessosRecebidos').find('tbody tr').not('.tableHeader').not('.infraCaption').map(function(){
         let _this = $(this);
-        let _td = _this.find('td');
+        let _td = _this.find('td:not(.spro-anotacao-coluna)');
         let id_procedimento = _this.attr('id');
             id_procedimento = typeof id_procedimento !== 'undefined' ? parseInt(id_procedimento.replace('P','')) : false;
-        let protocolo = _td.eq(2).text();
+        let protocolo = _td.eq(2).clone().find('.spro-anotacao').remove().end().text();
         let link_atribuicao = _td.eq(3).find('a[href*="controlador.php?acao=procedimento_atribuicao_listar"]');
         let nome_atribuicao = link_atribuicao.attr('title');
             nome_atribuicao = typeof nome_atribuicao !== 'undefined' ? nome_atribuicao.replace('Atribuído para ','') : false;
@@ -2535,8 +2803,8 @@ function updateCountIconDist() {
 
 var txtPadrao_getList = async () => {
     var htmlTxtPadrao = await $.get(urlTxtPadrao);
-    var listTxtPadrao = $(htmlTxtPadrao).find('#divInfraAreaTabela table.infraTable tr').map(function(){
-        var td = $(this).find('td');
+    var listTxtPadrao = lerHtmlPro(htmlTxtPadrao).find('#divInfraAreaTabela table.infraTable tr').map(function(){
+        var td = $(this).find('td:not(.spro-anotacao-coluna)');
         var link = td.eq(4).find('a');
         var id = td.eq(1).text();
         var name = td.eq(2).text();
@@ -2555,19 +2823,19 @@ var txtPadrao_getList = async () => {
 }
 var txtPadrao_newLink = async () => {
     var htmlTxtPadrao = await $.get(urlTxtPadrao);
-    var urlNew = $(htmlTxtPadrao).find('#btnNovo').attr('onclick');
+    var urlNew = lerHtmlPro(htmlTxtPadrao).find('#btnNovo').attr('onclick');
         urlNew = typeof urlNew !== 'undefined' && urlNew.indexOf("'") !== -1 ? urlNew.split("'")[1] : false;
     return urlNew;
 }
 var txtPadrao_getConfig = async (idTxt) => {
     var htmlTxtPadrao = await $.get(urlTxtPadrao);
-    var urlView = $(htmlTxtPadrao).find('.infraAreaTabela tr').map(function(){ if ($(this).find('td').eq(2).text() == '[_'+idTxt+']') return $(this).find('a[href*="acao=texto_padrao_interno_consultar"]').attr('href') }).get();
+    var urlView = lerHtmlPro(htmlTxtPadrao).find('.infraAreaTabela tr').map(function(){ if ($(this).find('td:not(.spro-anotacao-coluna)').eq(2).text() == '[_'+idTxt+']') return $(this).find('a[href*="acao=texto_padrao_interno_consultar"]').attr('href') }).get();
         urlView = typeof urlView !== 'undefined' && urlView !== null && urlView.length ? urlView[0] : false;
 
     if (urlView) {
         var htmlTxtPadrao = await $.get(urlView);
-        var conteudoTxtPadrao = $(htmlTxtPadrao).find('#txaConteudo').val();
-            conteudoTxtPadrao = typeof conteudoTxtPadrao !== 'undefined' && conteudoTxtPadrao !== null && conteudoTxtPadrao.trim() != '' ? $(conteudoTxtPadrao).text() : false;
+        var conteudoTxtPadrao = lerHtmlPro(htmlTxtPadrao).find('#txaConteudo').val();
+            conteudoTxtPadrao = typeof conteudoTxtPadrao !== 'undefined' && conteudoTxtPadrao !== null && conteudoTxtPadrao.trim() != '' ? lerHtmlPro(conteudoTxtPadrao).text() : false;
             conteudoTxtPadrao = conteudoTxtPadrao && isJson(conteudoTxtPadrao) ? JSON.parse(conteudoTxtPadrao) : false;
             conteudoTxtPadrao = conteudoTxtPadrao && $.isArray(conteudoTxtPadrao) ? conteudoTxtPadrao : false;
         return conteudoTxtPadrao;
@@ -2577,11 +2845,11 @@ var txtPadrao_getConfig = async (idTxt) => {
 }
 var txtPadrao_setConfig = async (data) => {
     var htmlTxtPadrao = await $.get(urlTxtPadrao);
-    var urlEdit = $(htmlTxtPadrao).find('.infraAreaTabela tr').map(function(){ if ($(this).find('td').eq(2).text() == '[_'+data.nome+']') return $(this).find('a[href*="acao=texto_padrao_interno_alterar"]').attr('href') }).get();
+    var urlEdit = lerHtmlPro(htmlTxtPadrao).find('.infraAreaTabela tr').map(function(){ if ($(this).find('td:not(.spro-anotacao-coluna)').eq(2).text() == '[_'+data.nome+']') return $(this).find('a[href*="acao=texto_padrao_interno_alterar"]').attr('href') }).get();
         urlEdit = typeof urlEdit !== 'undefined' && urlEdit !== null && urlEdit.length ? urlEdit[0] : false;
     var urlPage = urlEdit ? urlEdit : await txtPadrao_newLink();
     var htmlLink = await $.get(urlPage);
-    var form = $(htmlLink).find('#frmTextoPadraoInternoCadastro');
+    var form = lerHtmlPro(htmlLink).find('#frmTextoPadraoInternoCadastro');
     var urlForm = form.attr('action');
     var createConfig = await txtPadrao_createConfig(form, urlForm, data);
     return createConfig;
@@ -2623,14 +2891,14 @@ var getTableDistribAutomatica = async () => {
     var dadosDistribuicao = await txtPadrao_getConfig('DISTRIBUICAO_AUTOMATICA_SEIPRO');
         window.dadosDistribuicaoAut = dadosDistribuicao;
     var htmlBox =       '<div id="boxDistribAut" class="tabelaPanelScroll" style="margin-top: 10px;height: 400px;">'+
-                        '               <a class="newLink iconConfig_distrib" onclick="getAtribuicaoAutomatica(this)" onmouseover="return infraTooltipMostrar(\'Atribuir processos\');" onmouseout="return infraTooltipOcultar();" style="margin: 0px; font-size: 14pt;">'+
+                        '               <a class="newLink iconConfig_distrib" data-spro-click="getAtribuicaoAutomatica" data-spro-tip="Atribuir processos" style="margin: 0px; font-size: 14pt;">'+
                         '                   <span class="fa-layers fa-fw">'+
                         '                       <i class="fas fa-user-friends"></i>'+
                         '                       <span class="fa-layers-counter" style="display:none"></span>'+
                         '                   </span>'+
                         '                   <span style="font-size: 80%;">Atribuir Processos</span>'+
                         '               </a>'+
-                        '               <a class="newLink iconConfig_distrib" onclick="setAtribuicaoAutomatica(this)" onmouseover="return infraTooltipMostrar(\'Configura\u00E7\u00F5es de atribui\u00E7\u00E3o\');" onmouseout="return infraTooltipOcultar();" style="margin: 0px;font-size: 14pt;right: 280px;position: absolute;">'+
+                        '               <a class="newLink iconConfig_distrib" data-spro-click="setAtribuicaoAutomatica" data-spro-tip="Configura\u00E7\u00F5es de atribui\u00E7\u00E3o" style="margin: 0px;font-size: 14pt;right: 280px;position: absolute;">'+
                         '                   <i class="fas fa-cog"></i>'+
                         '               </a>'+
                         '   <table id="distribAutTablePro" style="margin-top: 5px; font-size: 9pt !important;width: 100%;" class="seiProForm tableAtividades tableDialog tableInfo tableZebra">'+
@@ -2638,7 +2906,7 @@ var getTableDistribAutomatica = async () => {
                         '            <tr class="tableHeader">'+
                         '                <th class="tituloControle " width="5%" align="center">'+
                         '                   <label class="lblInfraCheck" for="lnkInfraCheck" accesskey=";"></label>'+
-                        '                   <a id="lnkInfraCheck" onclick="getSelectAllTr(this, \'SemGrupo\');" onmouseover="updateTipSelectAll(this)" onmouseenter="return infraTooltipMostrar(\'Selecionar Todos\')" onmouseout="return infraTooltipOcultar();">'+
+                        '                   <a id="lnkInfraCheck" data-spro-click="getSelectAllTr" data-spro-args="'+argsPro('$el', 'SemGrupo')+'" data-spro-mouseover="updateTipSelectAll" data-spro-tip="Selecionar Todos">'+
                         '                       <img src="/infra_css/imagens/check.gif" id="imgRecebidosCheck" class="infraImg">'+
                         '                   </a>'+
                         '                </th>'+
@@ -2656,7 +2924,7 @@ var getTableDistribAutomatica = async () => {
             let atribuicao = v.atribuicao ? v.atribuicao.usuario : '';
             htmlBox +=  '   <tr style="text-align: left;" data-tagname="SemGrupo">'+
                         '       <td class="tituloControle" style="text-align:center;">'+
-                        '           <input type="checkbox" onclick="updateCountIconDist()" id="chkDistrib_'+v.id_procedimento+'" '+(nova_atribuicao && nova_atribuicao.atribuicao != atribuicao ? 'checked' : '')+' '+(!nova_atribuicao ? 'disabled' : '')+' name="chkDistrib_'+v.id_procedimento+'" value="'+v.id_procedimento+'">'+
+                        '           <input type="checkbox" data-spro-click="updateCountIconDist" data-spro-args="'+argsPro()+'" id="chkDistrib_'+v.id_procedimento+'" '+(nova_atribuicao && nova_atribuicao.atribuicao != atribuicao ? 'checked' : '')+' '+(!nova_atribuicao ? 'disabled' : '')+' name="chkDistrib_'+v.id_procedimento+'" value="'+v.id_procedimento+'">'+
                         '       </td>'+
                         '       <td>'+
                         '           <a style="margin-left: 5px;" href="'+url_host+'?acao=procedimento_trabalhar&id_procedimento='+v.id_procedimento+'" target="_blank">'+
@@ -2675,8 +2943,7 @@ var getTableDistribAutomatica = async () => {
         htmlBox +=      '   </table>'+
                         '</div>';
     resetDialogBoxPro('dialogBoxPro');
-    dialogBoxPro = $('#dialogBoxPro')
-        .html('<div class="dialogBoxDiv">'+htmlBox+'</div>')
+    dialogBoxPro = htmlPro($('#dialogBoxPro'), '<div class="dialogBoxDiv">'+htmlBox+'</div>')
         .dialog({
             title: 'Distribui\u00E7\u00E3o Autom\u00E1tica de Processos',
             width: $('body').width()-300,
@@ -2729,21 +2996,21 @@ var getTableDistribAutomatica = async () => {
                         });
                         setTimeout(function(){ 
                             var htmlfilterDistrib =    '<div class="btn-group filterTableDistrib" role="group" style="right: 45px;top: 18px;z-index: 999;position: absolute;">'+
-                                                        '   <button type="button" onclick="downloadTablePro(this)" data-icon="fas fa-download" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Baixar" class="btn btn-sm btn-light">'+
+                                                        '   <button type="button" data-spro-click="downloadTablePro" data-icon="fas fa-download" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Baixar" class="btn btn-sm btn-light">'+
                                                         '       <i class="fas fa-download" style="padding-right: 3px; cursor: pointer; font-size: 10pt; color: #888;"></i>'+
                                                         '       <span class="text">Baixar</span>'+
                                                         '   </button>'+
-                                                        '   <button type="button" onclick="copyTablePro(this)" data-icon="fas fa-copy" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Copiar" class="btn btn-sm btn-light">'+
+                                                        '   <button type="button" data-spro-click="copyTablePro" data-icon="fas fa-copy" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Copiar" class="btn btn-sm btn-light">'+
                                                         '       <i class="fas fa-copy" style="padding-right: 3px; cursor: pointer; font-size: 10pt; color: #888;"></i>'+
                                                         '       <span class="text">Copiar</span>'+
                                                         '   </button>'+
-                                                        '   <button type="button" onclick="filterTablePro(this)" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Pesquisar" class="btn btn-sm btn-light '+(distribTable.find('tr.tablesorter-filter-row').hasClass('hideme') ? '' : 'active')+'">'+
+                                                        '   <button type="button" data-spro-click="filterTablePro" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Pesquisar" class="btn btn-sm btn-light '+(distribTable.find('tr.tablesorter-filter-row').hasClass('hideme') ? '' : 'active')+'">'+
                                                         '       <i class="fas fa-search" style="padding-right: 3px; cursor: pointer; font-size: 10pt;"></i>'+
                                                         '       Pesquisar'+
                                                         '   </button>'+
                                                         '</div>';
                                 distribTable.find('thead .filterTableDistrib').remove();
-                                distribTable.find('thead').prepend(htmlfilterDistrib);
+                                htmlPro(distribTable.find('thead'), htmlfilterDistrib, 'prepend');
                                 observerFilterDistrib.observe(filterDistrib, {
                                     attributes: true
                                 });
@@ -2767,8 +3034,7 @@ function setAtribuicaoAutomatica() {
                         '</div>';
                         
     resetDialogBoxPro('dialogBoxPro');
-    dialogBoxPro = $('#dialogBoxPro')
-        .html('<div class="dialogBoxDiv">'+htmlBox+'</div>')
+    dialogBoxPro = htmlPro($('#dialogBoxPro'), '<div class="dialogBoxDiv">'+htmlBox+'</div>')
         .dialog({
             title: 'Distribui\u00E7\u00E3o Autom\u00E1tica de Processos',
             width: $('body').width()-300,
@@ -2792,12 +3058,25 @@ function setControlePrazo(force = false) {
             tblProcessos.find('tbody tr').not('.tableHeader').append('<td class="prazoBoxDisplay" style="text-align: center;"></td>');
 
         if ( tblProcessos.find('thead').length > 0 ) {
-            tblProcessos.find('thead tr').append('<th class="tituloControle tablesorter-header prazoBoxDisplay '+(isNewSEI ? 'infraTh' : '')+'" style="width: 140px;min-width: 140px;"> Prazos</th>');
+            var thPrazosPro = '<th class="tituloControle tablesorter-header prazoBoxDisplay '+(isNewSEI ? 'infraTh' : '')+'" style="width: 140px;min-width: 140px;"> Prazos</th>';
+            tblProcessos.find('thead tr').not('.tablesorter-filter-row').append(thPrazosPro);
+            // A linha de filtro do tablesorter so recebe a celula se ainda tiver menos colunas que o cabecalho.
+            // Quando o tablesorter e montado DEPOIS da coluna Prazos (a biblioteca chega por $.getScript e as
+            // vezes depois do initSeiPro), a linha de filtro ja nasce com a celula dessa coluna; somar mais
+            // uma deixava 6 colunas contra 5 e a proxima montagem da tabela acusava "Invalid or incorrect
+            // number of columns in the THEAD" (agrupamento por acompanhamento especial, troca Quadro/Tabela).
+            tblProcessos.find('thead tr.tablesorter-filter-row').each(function(){
+                var colunasPro = function(tr){ var n = 0; $(tr).children().each(function(){ n += this.colSpan || 1; }); return n; };
+                var cabecalho = $(this).closest('thead').children('tr').not('.tablesorter-filter-row').first();
+                if (cabecalho.length == 0 || colunasPro(this) < colunasPro(cabecalho)) $(this).append(thPrazosPro);
+            });
         } else {
             $('#tblProcessosRecebidos tbody tr:first, #tblProcessosGerados tbody tr:first, #tblProcessosDetalhado tbody tr:first').find('.prazoBoxDisplay').remove();
             $('#tblProcessosRecebidos tbody tr:first, #tblProcessosGerados tbody tr:first, #tblProcessosDetalhado tbody tr:first').not('.tableHeader').append('<th class="tituloControle tablesorter-header prazoBoxDisplay '+(isNewSEI ? 'infraTh' : '')+'" style="width: 140px;min-width: 140px;"> Prazos</th>');
         }
     }
+    // Com o modulo prazos/ ativo as celulas sao dele (so o esqueleto da coluna e do legado).
+    if (document.documentElement.getAttribute('data-spro-prazos') === '1') return;
     tblProcessos.find('tbody tr').each(function(){
         var _tag = $(this).find('a[href*="andamento_marcador_gerenciar"]').attr('onmouseover');
         var _checkbox = $(this).find('input[type="checkbox"]');
@@ -2843,6 +3122,15 @@ function setControlePrazo(force = false) {
                                 '</a>';
             $(this).find('td.prazoBoxDisplay').html(htmlDateAdd);
         }
+    });
+}
+if (!window.__sproPrazosOuvintes) {
+    window.__sproPrazosOuvintes = true;
+    document.addEventListener('spro-prazos-alterado', function(){
+        setTimeout(function(){ if (typeof tableHomeDestroy === 'function') tableHomeDestroy(true); }, 500);
+    });
+    document.addEventListener('spro-prazos-desligado', function(){
+        if (typeof initControlePrazo === 'function') initControlePrazo(true);
     });
 }
 function initControlePrazo(force = false, TimeOut = 9000) {
@@ -2892,23 +3180,45 @@ function initAllMarcadoresHome(TimeOut = 9000) {
         }, 500);
     }
 }
+// Chamada de novo a cada pagina anexada pela remocao de paginacao (getProcessosPaginacao) e depois do envio pela
+// home: o prefixo so entra nos links que ainda nao o tem, para nao se repetir nos que ja foram tratados. Quem le a
+// especificacao desse tooltip tira o prefixo com removePrefixoNaoVisualizadoPro (sei-functions-pro.js).
 function initNaoVisualizadoPro() {
     $('.processoNaoVisualizado').each(function(){
         var tooltip = $(this).attr('onmouseover');
-            tooltip = typeof tooltip !== 'undefined' ? tooltip.replace("return infraTooltipMostrar('","return infraTooltipMostrar('(N\u00E3o Visualizado) ") : false;
+            tooltip = typeof tooltip !== 'undefined' && tooltip.indexOf("return infraTooltipMostrar('(N\u00E3o Visualizado) ") === -1 ? tooltip.replace("return infraTooltipMostrar('","return infraTooltipMostrar('(N\u00E3o Visualizado) ") : false;
         if (tooltip) $(this).attr('onmouseover',tooltip);
     });
 }
 function initUrgentePro() {
     $('a div.urgentePro').remove();
-    $('a[href*="controlador.php?acao=procedimento_trabalhar"][onmouseover*="(URGENTE)"]')
-        .prepend('<div class="urgentePro"></div>')
+    htmlPro($('a[href*="controlador.php?acao=procedimento_trabalhar"][onmouseover*="(URGENTE)"]'), '<div class="urgentePro"></div>', 'prepend')
         .addClass('urgentePro')
         .closest('tr')
         .addClass('urgentePro');
 }
+function initTrancadoPro() {
+    $('a div.trancadoPro').remove();
+    htmlPro($('a[href*="controlador.php?acao=procedimento_trabalhar"][onmouseover*="(TRANCADO)"]'), '<div class="trancadoPro"></div>', 'prepend')
+        .addClass('trancadoPro');
+}
+
+// "Enviar documentos em processos" percorre os processos marcados um a um, e ate aqui a fila so
+// avancava pelos dois caminhos de SUCESSO (nextUploadFilesInProcess): bastava um processo falhar
+// -- fechado na unidade, formulario que nao abre, 504 do servidor -- para a rodada inteira morrer
+// ali, sem aviso, com os processos seguintes ainda marcados. Agora cada falha e registrada, o
+// processo e pulado e a fila continua; no fim sai um resumo com os que ficaram de fora.
+var uploadProcessFalhas = [];
+var uploadProcessPulados = [];
+var uploadProcessArquivos = [];
+var uploadProcessTentativasArvore = 0;
+var uploadProcessCargaIniciada = 0;
+var uploadProcessCargaSeq = 0;
 
 function initUploadFilesInProcess() {
+    uploadProcessFalhas = [];
+    uploadProcessPulados = [];
+    uploadProcessArquivos = [];
     if (typeof Dropzone === 'function') {
         setUploadFilesInProcess();
     } else {
@@ -2916,12 +3226,30 @@ function initUploadFilesInProcess() {
     }
 }
 function getListIdProtocoloSelected() {
-    var listId = $('#tblProcessosRecebidos, #tblProcessosGerados, #tblProcessosDetalhado').find(elemCheckbox+':checked').map(function(){ return $(this).val() }).get();
+    var listId = $('#tblProcessosRecebidos, #tblProcessosGerados, #tblProcessosDetalhado').find(getElemCheckboxPro()+':checked').map(function(){ return $(this).val() }).get();
     return (listId.length > 0) ? listId : false;
 }
-function setUploadFilesInProcess(load_upload = true) {
+// Os processos que falharam continuam marcados de proposito -- e assim que o usuario ve onde o
+// documento nao entrou --, entao a fila precisa ignora-los: sem isto ela repetiria para sempre o
+// mesmo processo, que e justamente o que nao aceita o documento.
+function getListIdProtocoloPendentePro() {
     var listId = getListIdProtocoloSelected();
-    if (listId.length > 0) {
+    if (!listId) return false;
+    var pendentes = $.grep(listId, function(id){ return $.inArray(id, uploadProcessPulados) === -1 });
+    return (pendentes.length > 0) ? pendentes : false;
+}
+function getCheckboxProtocoloPro(idProcedimento) {
+    return $('#tblProcessosRecebidos, #tblProcessosGerados, #tblProcessosDetalhado')
+            .find(getElemCheckboxPro()+'[value="'+idProcedimento+'"]');
+}
+function getNumProcessoUploadPro(idProcedimento) {
+    var chk = getCheckboxProtocoloPro(idProcedimento);
+    var num = chk.attr('title') || chk.closest('tr').find('a[href*="procedimento_trabalhar"]').first().text();
+    return $.trim(num || '') || idProcedimento;
+}
+function setUploadFilesInProcess(load_upload = true) {
+    var listId = getListIdProtocoloPendentePro();
+    if (listId) {
         $('#frmCheckerProcessoPro').remove();
         loadIframeProcessUpload(listId[0], load_upload);
     }
@@ -2932,33 +3260,106 @@ function loadIframeProcessUpload(idProcedimento, load_upload = true) {
     var url = 'controlador.php?acao=procedimento_trabalhar&id_procedimento='+idProcedimento;
     $(divComandos+' .iconUpload_new').addClass('iconLoading');
     
+    uploadProcessTentativasArvore = 0;
+    var seqCarga = ++uploadProcessCargaSeq;
     $('#frmCheckerProcessoPro').attr('src', url).unbind().on('load', function(){
-        var ifrArvore = $('#frmCheckerProcessoPro').contents().find('#ifrArvore');
-            contentW = ifrArvore[0].contentWindow;
-            $(divComandos+' .iconUpload_new').removeClass('iconLoading');
-            if (load_upload) {
-                getUploadFilesInProcess();
-            } else {
-                contentW.sendUploadArvore('upload', false, arvoreDropzone, $(containerUpload));
-            }
+        iniciarUploadArvoreProcessoPro(load_upload, seqCarga);
     });
 }
+// O 'load' do iframe dispara antes de a arvore do processo existir em parte das cargas (e o
+// proprio SEI recarrega o ifrArvore depois, disparando o evento de novo): ler contentWindow ali
+// lancava TypeError e a fila parava calada. Espera a arvore ficar pronta, ignora as cargas
+// repetidas e, esgotada a espera, pula o processo em vez de parar tudo.
+function iniciarUploadArvoreProcessoPro(load_upload, seqCarga) {
+    if (seqCarga !== uploadProcessCargaSeq || uploadProcessCargaIniciada === seqCarga) return;
+
+    var ifrArvore = $('#frmCheckerProcessoPro').contents().find('#ifrArvore');
+    var janelaArvore = (ifrArvore.length && ifrArvore[0].contentWindow) ? ifrArvore[0].contentWindow : false;
+
+    if (!janelaArvore || typeof janelaArvore.sendUploadArvore !== 'function') {
+        uploadProcessTentativasArvore++;
+        if (uploadProcessTentativasArvore > 40) {
+            $(divComandos+' .iconUpload_new').removeClass('iconLoading');
+            falhaUploadFilesInProcess('N\u00E3o foi poss\u00EDvel abrir o processo');
+            return;
+        }
+        setTimeout(function(){ iniciarUploadArvoreProcessoPro(load_upload, seqCarga) }, 500);
+        return;
+    }
+
+    uploadProcessCargaIniciada = seqCarga;
+    contentW = janelaArvore;
+    $(divComandos+' .iconUpload_new').removeClass('iconLoading');
+    if (load_upload) {
+        getUploadFilesInProcess();
+    } else {
+        contentW.sendUploadArvore('upload', false, arvoreDropzone, $(containerUpload));
+    }
+}
 function completeIdProtocoloSelected() {
-    var listId = getListIdProtocoloSelected();
-        $('#tblProcessosRecebidos, #tblProcessosGerados, #tblProcessosDetalhado').find('tr#P'+listId[0]).find(elemCheckbox+':checked').trigger('click');
+    var listId = getListIdProtocoloPendentePro();
+    if (!listId) return;
+    getCheckboxProtocoloPro(listId[0]).filter(':checked').trigger('click');
 }
 function nextUploadFilesInProcess() {
     completeIdProtocoloSelected();
-
-    if (getListIdProtocoloSelected()) {
+    seguirUploadFilesInProcess();
+}
+// Chamada pelos pontos de erro da arvore (sei-pro-arvore.js): guarda o motivo, DEIXA o processo
+// marcado -- e como o usuario enxerga onde o documento nao entrou -- e passa para o proximo.
+function falhaUploadFilesInProcess(motivo) {
+    var listId = getListIdProtocoloPendentePro();
+    if (!listId) return;
+    var idProcedimento = listId[0];
+    uploadProcessPulados.push(idProcedimento);
+    uploadProcessFalhas.push({
+        id: idProcedimento,
+        processo: getNumProcessoUploadPro(idProcedimento),
+        motivo: $.trim(motivo || '') || 'Falha n\u00E3o identificada'
+    });
+    seguirUploadFilesInProcess();
+}
+function seguirUploadFilesInProcess() {
+    if (getListIdProtocoloPendentePro()) {
         cleanUploadFilesInProcess();
         setUploadFilesInProcess(false);
     } else {
         removeUploadFilesInProcess();
-        alertaBoxPro('Sucess', 'check-circle', 'Arquivos enviados com sucesso!');
+        resumoUploadFilesInProcess();
     }
 }
+function resumoUploadFilesInProcess() {
+    var falhas = uploadProcessFalhas;
+    uploadProcessFalhas = [];
+    uploadProcessPulados = [];
+
+    if (falhas.length == 0) {
+        alertaBoxPro('Sucess', 'check-circle', 'Arquivos enviados com sucesso!');
+        return;
+    }
+
+    var lista = $.map(falhas, function(v){
+        return '<div style="font-size: 9pt; background: #f2f2f2; border-radius: 5px; padding: 6px 8px; margin: 6px 0;">'+
+               '   <i class="fas fa-folder cinzaColor" style="margin-right: 5px;"></i>'+v.processo+
+               '   <span style="background: #fff0f0; display: block; margin-top: 4px; padding: 3px 5px; border-radius: 5px; color: #f54040;">'+v.motivo+'</span>'+
+               '</div>';
+    }).join('');
+
+    alertaBoxPro('Error', 'exclamation-triangle',
+        'O envio terminou, mas '+falhas.length+' '+(falhas.length == 1 ? 'processo ficou' : 'processos ficaram')+' sem o documento:'+
+        '<div style="margin-top: 8px; max-height: 260px; overflow: auto;">'+lista+'</div>'+
+        '<span style="font-size: 9pt; display: block; margin-top: 6px;">'+
+        (falhas.length == 1 ? 'Ele continua marcado' : 'Eles continuam marcados')+' na tela, para voc\u00EA conferir e tentar de novo.</span>');
+}
+// A mensagem de erro do dropzone pode vir como objeto ou como a pagina de erro inteira do
+// servidor (o 504 do nginx chega assim): so o comeco, em texto puro, serve para o resumo.
+function textoFalhaUploadPro(mensagem) {
+    var texto = (typeof mensagem === 'string') ? mensagem : ((mensagem && mensagem.error) ? mensagem.error : '');
+        texto = $.trim(lerHtmlPro('<div>' + String(texto).replace(/<[^>]*>/g, ' ') + '</div>').text()).replace(/\s+/g, ' ');
+    return texto ? texto.substring(0, 160) : 'Falha no envio do arquivo';
+}
 function removeUploadFilesInProcess() {
+    uploadProcessArquivos = [];
     $('#uploadListPro').remove();
     $('.dz-infoupload-home').remove();
     $(containerUpload).data('index',0);
@@ -2974,29 +3375,50 @@ function onClickRemoveDragHoverHome() {
     })
 }
 function cleanUploadFilesInProcess() {
-    $('#uploadListPro').html('');
+    $('#uploadListPro').empty();
     $(containerUpload).data('index',0);
-    if (typeof arvoreDropzone.files !== 'undefined' && arvoreDropzone.files.length) {
+    // Os mesmos arquivos sao reenfileirados a cada processo. Antes isto era feito percorrendo
+    // arvoreDropzone.files e chamando addFile(), que empurra de volta no MESMO array: a lista
+    // DOBRAVA a cada processo (2, 4, 8, 16...) e, em listas com algumas dezenas de processos, o
+    // navegador afogava em previews e parava no meio -- o "travou e nao enviou para os outros".
+    // Sao as mesmas referencias de File, entao nunca chegou a duplicar documento no SEI.
+    // Guarda os arquivos originais uma vez e recomeca sempre a partir deles.
+    if (typeof arvoreDropzone.files === 'undefined') return;
+    if (uploadProcessArquivos.length == 0) {
         $.each(arvoreDropzone.files, function(i, v){
-            arvoreDropzone.addFile(v);
+            if ($.inArray(v, uploadProcessArquivos) === -1) uploadProcessArquivos.push(v);
         });
     }
+    arvoreDropzone.files = [];
+    $.each(uploadProcessArquivos, function(i, v){
+        arvoreDropzone.addFile(v);
+    });
+}
+// O Cancelar fica DENTRO da area do Dropzone. dropzoneCancelInfo para a propagacao para o Dropzone
+// nao abrir o seletor de arquivos; por isso a acao vai com data-spro-captura (fase de captura).
+function cancelarUploadProcessosPro(ev) {
+    dropzoneCancelInfo(ev);
+    removeUploadFilesInProcess();
 }
 function getUploadFilesInProcess() {
     var _containerUpload = $(containerUpload);
     var html =  '<div id="uploadListPro"></div>'+
                 '<div id="dz-infoupload" class="dz-infoupload dz-infoupload-home">'+
                 '   <span class="text">Arraste e solte aquivos aqui<br>ou clique para selecionar</span>'+
-                '   <span class="cancel" onclick="dropzoneCancelInfo(event); removeUploadFilesInProcess(); return false;">'+
+                '   <span class="cancel" data-spro-click="cancelarUploadProcessosPro" data-spro-captura data-spro-args="'+argsPro('$ev')+'">'+
                 '       <i class="far fa-times-circle icon"></i>'+
                 '       <span class="label">CANCELAR</span>'+
                 '   </span>'+
                 '</div>';
 
     if (_containerUpload.find('.dz-infoupload').length == 0) {
-        _containerUpload.find(divComandos).after(html).data('index', 0);
+        htmlPro(_containerUpload.find(divComandos), html, 'after').data('index', 0);
     }
 
+    // Clicar no icone com a ferramenta ja aberta chamava new Dropzone() sobre o mesmo elemento e
+    // estourava "Dropzone already attached", abortando a reinicializacao - o processo recem
+    // selecionado nao chegava a ser aplicado. Desfaz a instancia anterior antes de criar a nova.
+    if (typeof arvoreDropzone === 'object' && arvoreDropzone && typeof arvoreDropzone.destroy === 'function') arvoreDropzone.destroy();
     arvoreDropzone = new Dropzone(containerUpload, {
         url: url_host,
         createImageThumbnails: false,
@@ -3016,8 +3438,11 @@ function getUploadFilesInProcess() {
                             '       <span class="dz-progress">'+
                             '           <span class="dz-upload" data-dz-uploadprogress></span>'+
                             '       </span>'+
+                            // O documento_pdf.svg fica em sei/web/svg/, nao em infra_css/svg/: prefixar
+                            // "/infra_css/" dava 404 e o preview do arquivo aparecia com imagem quebrada.
+                            // O pdf.gif do SEI 3.x, esse sim, mora em /infra_css/imagens/.
                             '       <a id="anchorImgID" data-img="'+(parent.isNewSEI ? 'svg/documento_pdf.svg' : 'imagens/pdf.gif')+'" style="margin-left: -4px;" class="clipboard" title="Clique para copiar o n\u00FAmero do protocolo para a \u00E1rea de transfer\u00EAncia">'+
-                            '           <img class="dz-link-icon" src="/infra_css/'+(parent.isNewSEI ? 'svg/documento_pdf.svg' : 'imagens/pdf.gif')+'" align="absbottom" id="iconID">'+
+                            '           <img class="dz-link-icon" src="'+(parent.isNewSEI ? 'svg/documento_pdf.svg' : '/infra_css/imagens/pdf.gif')+'" align="absbottom" id="iconID">'+
                             '       </a>'+
                             '       <span class="dz-progress-mark"><i class="fas fa-cog fa-spin" style="color: #017FFF; font-size: 10pt;"></i></span>'+
                             '       <a id="anchorID" target="'+ifrVisualizacao_+'" class="dz-filename">'+
@@ -3066,8 +3491,15 @@ function getUploadFilesInProcess() {
         }
         params.paramsForm = postData;
         contentW.sendUploadArvore('save', params, arvoreDropzone, _containerUpload);
-    }).on('error', function(e) {
-        contentW.sendUploadArvore('upload', false, arvoreDropzone, _containerUpload);
+    }).on('error', function(file, mensagem) {
+        // Erro do proprio envio (rede caindo, 504 do servidor, arquivo recusado pelo SEI): se
+        // ainda ha arquivos na fila deste processo, segue com eles; se nao, pula o processo em
+        // vez de deixar a rodada inteira parada, como acontecia.
+        if (arvoreDropzone.getQueuedFiles().length > 0) {
+            contentW.sendUploadArvore('upload', false, arvoreDropzone, _containerUpload);
+        } else if (typeof falhaUploadFilesInProcess === 'function' && $('#dz-infoupload.dz-infoupload-home').length) {
+            falhaUploadFilesInProcess(textoFalhaUploadPro(mensagem));
+        }
     }).on('dragleave', function(e) {
         _containerUpload.addClass('dz-drag-hover');
         onClickRemoveDragHoverHome();
@@ -3083,7 +3515,7 @@ function sendUploadArvoreHomeStart() {
 }
 function sortUploadArvore() {
     var htmlUpload =    '<div id="divUploadDoc" class="panelDadosArvore" style="margin: 15px 0; padding: 1.2em 0 0 0 !important;">'+
-                        '   <a style="cursor:pointer;" onclick="sendUploadArvoreHomeStart();" class="newLink newLink_confirm">'+
+                        '   <a style="cursor:pointer;" data-spro-click="sendUploadArvoreHomeStart" data-spro-args="'+argsPro()+'" class="newLink newLink_confirm">'+
                         '       <i class="fas fa-upload azulColor"></i>'+
                         '       <span style="font-size:1.2em;color: #fff;"> Enviar documentos</span>'+
                         '   </a>'+
@@ -3104,7 +3536,8 @@ function sortUploadArvore() {
             arvoreDropzone.removeAllFiles();
             arvoreDropzone.handleFiles(files);
         }
-    }).after(htmlUpload);
+    });
+    htmlPro($('#uploadListPro'), htmlUpload, 'after');
 }
 function storeLinkUsuarioSistema() {
     if (typeof setOptionsPro !== 'undefined') setOptionsPro('usuarioSistema',$('#lnkUsuarioSistema').attr('title'));
@@ -3116,13 +3549,30 @@ function storeVersionSEI() {
 }
 function initSeiPro() {
 	if ( $('#tblProcessosRecebidos, #tblProcessosGerados, #tblProcessosDetalhado').length > 0 ) {
+        // A global divComandos e avaliada antes de a versao do SEI estar
+        // disponivel e pode ter congelado no seletor errado. Ver o comentario
+        // em resolverDivComandosPro(): sem isto, nenhum icone da barra de
+        // acoes aparece ate um novo carregamento.
+        if (typeof resolverDivComandosPro === 'function') resolverDivComandosPro();
         if (typeof URL_SPRO !== 'undefined' && typeof SimpleTableCellEdition === 'undefined') $.getScript((URL_SPRO+"js/lib/jquery-table-edit.min.js"));
-        if (typeof URL_SPRO !== 'undefined' && typeof moment.duration === 'undefined') $.getScript((URL_SPRO+"js/lib/moment-duration-format.min.js"));
+        // `typeof moment.duration` avalia `moment` ANTES do typeof: se a biblioteca ainda nao
+        // chegou - ela e carregada de forma assincrona pelo init.js - isso lanca ReferenceError e
+        // derruba o initSeiPro INTEIRO, deixando a tela de Controle de Processos sem nenhuma
+        // funcionalidade do SEI Pro ate um novo carregamento dar sorte na corrida. Ficava
+        // mascarado porque a injecao do jQuery da extensao atrasava esta funcao o suficiente para
+        // o moment chegar antes; ao remover aquela injecao o problema apareceu.
+        if (typeof URL_SPRO !== 'undefined') {
+            if (typeof moment === 'undefined') {
+                $.getScript((URL_SPRO+"js/lib/moment.min.js"), function () {
+                    $.getScript((URL_SPRO+"js/lib/moment-duration-format.min.js"));
+                });
+            } else if (typeof moment.duration === 'undefined') {
+                $.getScript((URL_SPRO+"js/lib/moment-duration-format.min.js"));
+            }
+        }
         initTableSorterHome();
         insertGroupTable();
         replaceSelectAll();
-        initPanelFavorites();
-        checkLoadConfigSheets();
         insertDivPanel();
         setTimeout(() => { initNewTabProcesso() }, 2000);
         forceOnLoadBody();
@@ -3136,15 +3586,18 @@ function initSeiPro() {
         addAcompanhamentoEspIcon();
         initAllMarcadoresHome();
         initUrgentePro();
+        if (NAMESPACE_SPRO == 'SEI Pro Lab') initTrancadoPro();
         initNaoVisualizadoPro();
         storeLinkUsuarioSistema();
         storeVersionSEI();
         if (typeof checkDadosAcompEspecial !== 'undefined') checkDadosAcompEspecial();
         if (sessionStorage.getItem('configHost_Pro') === null && typeof getConfigHost !== 'undefined') getConfigHost();
 	} else if ( $("#ifrArvore").length > 0 ) {
-        if (!checkHostLimit()) initDadosProcesso();
+        // O teste de checkHostLimit fica dentro de initDadosProcesso, que espera o sei-functions-pro.js.
+        // Aqui ele dava falso quando este arquivo chegava primeiro, e os dados do processo (iframe
+        // oculto frmCheckerProcessoPro) nao eram carregados naquela abertura.
+        initDadosProcesso();
         initObserveUrlChange();
-        checkLoadConfigSheets();
         //observeHistoryBrowserPro();
 	}
     initReloadModalLink();
@@ -3163,4 +3616,100 @@ function initSeiPro() {
         });
     }
 }
-$(document).ready(function () { initSeiPro() });
+// O initSeiPro depende do sei-functions-pro.js (NAMESPACE_SPRO, checkHostLimit, isNewSEI...), mas os
+// dois chegam ao mundo da pagina por $.getScript, que insere <script> assincrono: cada arquivo executa
+// quando termina de carregar, e NAO na ordem em que foi pedido. Medido no SEI 4.1.5: o
+// sei-functions-pro.js (766 KB) costuma executar so 20 a 90 ms antes deste arquivo, as vezes depois, e o
+// sei-pro-all.js, pedido depois dele, ja chegou a passar na frente. Se o sei-functions-pro.js ainda nao
+// chegou quando o documento fica pronto, o initSeiPro morre no meio (ReferenceError: NAMESPACE_SPRO is
+// not defined) e a tela fica sem parte das funcoes ate um novo carregamento (#142, #126). Por isso espera
+// o sei-functions-pro.js por ate ~10 s. Se ele ja chegou, o initSeiPro roda na hora, como antes.
+// O purify.min.js tambem chega por $.getScript em paralelo (init.js): sem ele o htmlPro aborta a insercao.
+function initSeiProAposFunctions(TimeOut = 10000) {
+    if ((typeof checkHostLimit === 'undefined' || typeof DOMPurify === 'undefined') && TimeOut > 0) {
+        setTimeout(function(){ initSeiProAposFunctions(TimeOut - 100) }, 100);
+        return;
+    }
+    // O elemCheckbox e calculado no topo deste arquivo; se ele executou antes do sei-functions-pro.js, o
+    // isNewSEI nao existia e o seletor ficou o do SEI 3. Recalcula com a mesma expressao (sem corrida, o
+    // valor e o mesmo).
+    if (typeof isNewSEI !== 'undefined') elemCheckbox = isNewSEI ? '.infraCheckboxInput' : '.infraCheckbox';
+    initSeiPro();
+}
+$(document).ready(function () { initSeiProAposFunctions() });
+// O content script isolado avisa quando muda a estrutura da tabela.
+function filtrosComAnotacao(tabela, filtros) {
+    var ajustados = filtros.slice();
+    if (tabela.find('td.spro-anotacao-coluna').length) ajustados.splice(2, 0, '');
+    return ajustados;
+}
+document.addEventListener('spro-anotacao-colunas', function(evento) {
+    var tabela = $(evento.target);
+    if (!tabela.is('#tblProcessosRecebidos, #tblProcessosGerados') || !tabela.data('tablesorter')) return;
+    var config = tabela.data('tablesorter');
+    var novasColunas = tabela.find('thead tr').not('.tablesorter-filter-row').first().children('th,td').length;
+    var delta = novasColunas - config.columns;
+    var filtros = (tabela.data('spro-anotacao-filtros') || $.tablesorter.getFilters(tabela[0]) || []).slice();
+    if (delta == 1 || delta == -1) {
+        config.sortList = deslocarOrdemAnotacao(config.sortList, delta);
+        if (delta == 1) filtros.splice(2, 0, '');
+        else filtros.splice(2, 1);
+    }
+    tabela.data('spro-anotacao-filtros', filtros);
+    // Cabeçalhos dos grupos não são processos: ficam fora do cache e da
+    // filtragem. Os marcadores conservam sua posição enquanto ele é refeito.
+    var grupos = tabela.find('tbody tr.tableHeader, tbody tr.infraCaption').map(function() {
+        var marcador = document.createComment('spro-grupo');
+        this.parentNode.insertBefore(marcador, this);
+        return { linha: $(this).detach()[0], marcador: marcador };
+    }).get();
+    // A troca de layout conserva a ordem atual; sortList continua disponível
+    // para as próximas ordenações feitas pelo usuário.
+    tabela.trigger('updateAll', [false, function() {
+        grupos.forEach(function(grupo) {
+            grupo.marcador.parentNode.replaceChild(grupo.linha, grupo.marcador);
+        });
+        // updateAll recria o widget de filtros de forma assíncrona. Aplicar
+        // antes de filterInit perderia os valores ao montar os novos inputs.
+        function restaurarFiltros() {
+            var pendentes = tabela.data('spro-anotacao-filtros');
+            tabela.removeData('spro-anotacao-filtros');
+            $.tablesorter.setFilters(tabela[0], pendentes, true);
+        }
+        tabela.off('filterInit.sproAnotacao');
+        if (config.widgetOptions.filter_initialized) restaurarFiltros();
+        else tabela.one('filterInit.sproAnotacao', restaurarFiltros);
+        $.tablesorter.storage(tabela[0], 'spro-anotacao-layout', { coluna: tabela.find('td.spro-anotacao-coluna').length > 0 });
+    }]);
+});
+
+function deslocarOrdemAnotacao(ordens, delta) {
+    return ordens.filter(function(ordem) { return delta != -1 || ordem[0] != 2; }).map(function(ordem) {
+        return [ordem[0] >= 2 ? ordem[0] + delta : ordem[0], ordem[1]];
+    });
+}
+function migrarEstadoAnotacao(tabela) {
+    var coluna = tabela.find('td.spro-anotacao-coluna').length > 0;
+    var anterior = $.tablesorter.storage(tabela[0], 'spro-anotacao-layout', undefined, { storageType: 'local' });
+    var salva = $.tablesorter.storage(tabela[0], 'tablesorter-savesort', undefined, { storageType: 'local' });
+    var filtros = $.tablesorter.storage(tabela[0], 'tablesorter-filters', undefined, { storageType: 'local' });
+    if (coluna !== !!(anterior && anterior.coluna)) {
+        if (salva && Array.isArray(salva.sortList)) {
+            salva.sortList = deslocarOrdemAnotacao(salva.sortList, coluna ? 1 : -1);
+            $.tablesorter.storage(tabela[0], 'tablesorter-savesort', salva, { storageType: 'local' });
+        }
+        if (Array.isArray(filtros)) {
+            if (coluna) filtros.splice(2, 0, '');
+            else filtros.splice(2, 1);
+            $.tablesorter.storage(tabela[0], 'tablesorter-filters', filtros, { storageType: 'local' });
+        }
+        // sortListSaved e lido uma vez no carregamento e reaproveitado quando o tablesorter e
+        // recriado (o widget limpa o armazenamento ao iniciar): migra a copia em memoria tambem.
+        var emMemoria = (typeof sortListSaved !== 'undefined' && sortListSaved) ? sortListSaved[tabela[0].id] : null;
+        if (emMemoria && Array.isArray(emMemoria.sortList)) {
+            emMemoria.sortList = deslocarOrdemAnotacao(emMemoria.sortList, coluna ? 1 : -1);
+        }
+    }
+    $.tablesorter.storage(tabela[0], 'spro-anotacao-layout', { coluna: coluna }, { storageType: 'local' });
+    return salva;
+}

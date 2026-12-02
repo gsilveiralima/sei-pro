@@ -1,13 +1,13 @@
 const loadSEIProVisualizacao = true;
+
+if (typeof jmespath === 'undefined' && typeof parent.URL_SPRO !== 'undefined') $.getScript(parent.URL_SPRO+"js/lib/jmespath.min.js");
+
 function initSeiProVisualizacao() {
     if (typeof parent.insertIconIntegrity === 'function' || typeof parent.insertIconIntegrity !== 'undefined') {
         parent.insertIconIntegrity();
     }
     if (typeof parent.insertIconDynamicField === 'function' || typeof parent.insertIconDynamicField !== 'undefined') {
         parent.insertIconDynamicField();
-    }
-    if ((typeof parent.insertIconFormSheet === 'function' || typeof parent.insertIconFormSheet !== 'undefined') && parent.checkConfigValue('gerenciarformularios')) {
-        parent.insertIconFormSheet();
     }
     if (typeof parent.initDocVideoPro === 'function' || typeof parent.initDocVideoPro !== 'undefined' || typeof parent.initDocZipPro !== 'undefined') {
         parent.initDocVideoPro();
@@ -38,8 +38,17 @@ function initSeiProVisualizacao() {
     if (typeof parent.insertIconCompareDocs === 'function' && parent.checkConfigValue('comparardocumentos')) {
         parent.insertIconCompareDocs();
     }
+    if (typeof parent.insertIconFerramentasPdf === 'function' && parent.checkConfigValue('ferramentaspdf')) {
+        parent.insertIconFerramentasPdf();
+    }
     if (typeof parent.insertIconAIActions === 'function' && parent.restrictConfigValue('ferramentasia')) {
         parent.insertIconAIActions();
+    }
+    if (typeof parent.insertIconEstudioFluxo === 'function' && parent.restrictConfigValue('estudiofluxo')) {
+        parent.insertIconEstudioFluxo();
+    }
+    if (typeof parent.insertIconHistoricoProcessos === 'function' && parent.checkConfigValue('historicoproc')) {
+        parent.insertIconHistoricoProcessos();
     }
     if (typeof parent.insertNewIcons === 'function' && typeof parent.insertNewIcons !== 'undefined') {
         parent.insertNewIcons();
@@ -58,9 +67,6 @@ function initSeiProVisualizacao() {
     }
     if (typeof parent.setCapaProcesso === 'function') {
         parent.setCapaProcesso();
-    }
-    if (typeof parent.verifyMenuSistemaView === 'function') {
-        parent.verifyMenuSistemaView();
     }
 }
 $(document).ready(function () { initSeiProVisualizacao() });

@@ -55,17 +55,6 @@
     padding-top: 6px;
     background: #fff;
 }
-.sheetsLoginPro i {
-    font-size: 1em !important;
-    margin: 0 3px !important;
-}
-#authorizeButtonPro, #signoutButtonPro {
-    padding: 3px !important;
-    background-color: transparent;
-}
-#authorizeButtonPro {
-    padding: 3px 6px !important;
-}
 .sheetsUpdate {
     position: absolute;
     right: 0;
@@ -203,20 +192,6 @@ a.iconSelectStyleTable {
 }
 .color10 a.iconSelectStyleTable {
 	filter: hue-rotate(360deg);
-}
-#optionsQrAdvanced input[type="text"], #optionsQrAdvanced select {
-	background: #eaeaea;
-    padding: 4px 0px;
-    min-width: 150px;
-}
-#optionsQrAdvanced input[type="color"] {
-	width: 40px;
-    height: 20px;
-}
-#optionsQrAdvanced label {
-    display: block;
-    margin: 14px 0 3px 0;
-	min-width: 200px;
 }
 .linkDialog {
 	cursor: pointer !important; 
@@ -711,7 +686,7 @@ a.btn.disabled, fieldset:disabled a.btn { pointer-events: none; }
 #projetosGanttDiv .bar-complete .handle-group .handle.progress {
 	display: none;
 }
-.onoffswitch {
+div.infraAncoraSigla {
     position: relative; 
     width: 40px;
     user-select:none; 
@@ -719,19 +694,19 @@ a.btn.disabled, fieldset:disabled a.btn { pointer-events: none; }
     -moz-user-select:none; 
     -ms-user-select: none;
 }
-.onoffswitch-checkbox {
+input.infraLinkOrgao {
     position: absolute;
     opacity: 0;
     pointer-events: none;
 }
-.onoff-switch-label {
+label.infraAreaDados {
     display: block; overflow: hidden; cursor: pointer;
     height: 21px; padding: 0; line-height: 21px;
     border: 2px solid #E3E3E3; border-radius: 21px;
     background-color: #E8E8E8;
     transition: background-color 0.3s ease-in;
 }
-.onoff-switch-label:before {
+label.infraAreaDados:before {
     content: "";
     display: block; width: 21px; margin: 0px;
     background: #FFFFFF;
@@ -740,13 +715,13 @@ a.btn.disabled, fieldset:disabled a.btn { pointer-events: none; }
     border: 2px solid #E3E3E3; border-radius: 21px;
     transition: all 0.3s ease-in 0s; 
 }
-.onoffswitch-checkbox:checked + .onoff-switch-label {
+input.infraLinkOrgao:checked + label.infraAreaDados {
     background-color: #007FFF;
 }
-.onoffswitch-checkbox:checked + .onoff-switch-label, .onoffswitch-checkbox:checked + .onoff-switch-label:before {
+input.infraLinkOrgao:checked + label.infraAreaDados, input.infraLinkOrgao:checked + label.infraAreaDados:before {
    border-color: #007FFF;
 }
-.onoffswitch-checkbox:checked + .onoff-switch-label:before {
+input.infraLinkOrgao:checked + label.infraAreaDados:before {
     right: 0px; 
 }
 .seiProForm .trCinza,
@@ -2577,6 +2552,25 @@ a.newLink.filterTableProcessos.newLink_active i {
     font-weight: bold;
     font-size: 1em;
 }
+/* Ajustes especificos para o SEI 5+ (classe isSEI_5 adicionada ao body) */
+/* O SEI 5 mudou div.barraBotoesSEI de `display:table; padding:0 3px` (4.1.5) para
+   `display:table-cell` sem padding, o que gera uma tabela anonima e deixa a barra de
+   icones da home comprimida e desalinhada. Restaura o comportamento do SEI 4. */
+body.isSEI_5 div.barraBotoesSEI {
+    display: table !important;
+    padding: 0 3px !important;
+}
+body.isSEI_5 .titlePanelHome {
+    display: flex;
+    /* No SEI 4 o container do titulo tem 22.4px; no SEI 5 caiu para 12px. Como o icone
+       da pasta usa font-size:1.1em (relativo ao pai), ele encolhia de 24.64px para
+       13.2px. Restaura a base para o icone voltar ao tamanho do SEI 4. O texto do
+       titulo nao muda: .titlePanel ja tem 1.4rem !important logo abaixo. */
+    font-size: 1.4rem;
+}
+body.isSEI_5 .titlePanelHome .titlePanel {
+    font-size: 1.4rem !important;
+}
 tr .newLink.followLinkTr:hover i,
 .txt_cinza,
 tr .newLink.followLinkTr:hover {
@@ -2641,7 +2635,7 @@ td.content_desc {
     margin-top: 6px;
     cursor: pointer;
 }
-.editTableToggle .onoffswitch {
+.editTableToggle div.infraAncoraSigla {
     transform: scale(0.8);
     float: right;
 }
@@ -2825,33 +2819,6 @@ td.editCellSelect.editCellLoading:after {
 .editDisabled td:hover:after,
 td.inEdit:hover:after {
     display: none !important;
-}
-.infraAreaTelaE.menuSuspenso,
-body:not(.newSEI) .divInfraAreaTelaE.menuSuspenso,
-body.seiSlim .divInfraAreaTelaE.menuSuspenso {
-    position: absolute;
-    z-index: 99999;
-    box-shadow: 3px 3px 5px 0px #8686868a;
-    background: #fff;
-}
-div#divInfraBarraSistemaPadraoE.barSuspenso_show::before,
-div#divInfraBarraSistemaE.barSuspenso_show::before {
-    transform: rotate(90deg);
-    transition: all 300ms linear;
-}
-div#divInfraBarraSistemaPadraoE.barSuspenso,
-div#divInfraBarraSistemaE.barSuspenso {
-    cursor: pointer;
-}
-div#divInfraBarraSistemaPadraoE.barSuspenso:before,
-div#divInfraBarraSistemaE.barSuspenso:before {
-    content: "\f0c9";
-    font-family: 'Font Awesome 5 Pro';
-    color: #fff;
-    font-size: 2em;
-    margin: 7px 10px 0 0;
-    float: left;
-    font-weight: 600;
 }
 .tableSortable .ui-sortable-helper {
     display: table;
@@ -3247,10 +3214,14 @@ div.infraTooltipTexto i.far {
     padding: 5px;
     border-radius: 5px;
 }
+/* Limite de altura removido: com o editor atual do SEI 5 (CKEditor 5), a area editavel cresce com o conteudo e a
+   rolagem passou a ser da pagina. Com o limite de 640px, o texto que passava dele era desenhado por cima do rodape
+   (camada cinza fora da pagina), so na tela de edicao.
 .ck-editor__editable_inline {
     max-height: 640px;
     overflow-y: scroll;
 }
+*/
 #printBoxPro,
 #view_doc.readOnly {
     border: none;
@@ -3426,7 +3397,7 @@ div#chartAtivActions .chosen-container {
 .kanban-item a.newLink .fa-archive {
     color: #666;
 }
-.infraAreaTabela .fa-star.iconFavoritePro {
+.infraAreaTabela .iconFavoritePro {
     color: #999 !important;
 }
 .infoDadosArvore .kanban-pinboard,
@@ -3600,8 +3571,21 @@ td.prazoBoxDisplay {
 .displayInitial, #divInfraAreaTelaD .displayInitial {
     display: initial !important;
 }
+/* Com o agrupamento de tabela ativo o #divTabelaProcesso ganha .displayInitial, e o
+   colapso [-] adiciona .displayNone. As duas sao !important e .displayInitial vem
+   depois na cascata, entao vencia e a grade nao colapsava. Esta regra tem
+   especificidade maior (duas classes) e faz o esconder prevalecer. */
+.displayInitial.displayNone, #divInfraAreaTelaD .displayInitial.displayNone {
+    display: none !important;
+}
 .newSEI a.newLinksMenuPro {
     padding-left: 5px !important;
+}
+/* Icone SVG inline dos itens do SEI Pro no menu (iconeMenuPro, sei-pro-all.js): mesma margem
+   do "div.infraSidebarMenu img" nativo, e sem encolher quando o texto quebra em duas linhas. */
+.newSEI a.newLinksMenuPro > svg.iconMenuPro {
+    flex: none;
+    margin-right: 5px;
 }
 .newSEI .botaoSEI.iconReaberturaPro i,
 .newSEI .botaoSEI.iconPro_Observe i {
@@ -3611,7 +3595,7 @@ td.prazoBoxDisplay {
 .newSEI #divRecebidos.tagintable {
     max-width: 100% !important;
 }
-.onoff-switch-label::before {
+label.infraAreaDados::before {
     height: inherit;
 }
 .newSEI .dz-preview span {
@@ -3948,6 +3932,16 @@ div[id*="_addTag"]:has(.tag-input) {
 .newSEI .infraCheckboxDiv label {
     display: none !important;
 }
+/* A tela Pesquisa do SEI 4.1 ainda traz #chkSinDocumentosGerados { margin-left: 2em } e
+   #chkSinDocumentosRecebidos { margin-left: 1.5em }, sobras do SEI 3 que nao aparecem no SEI
+   porque la o input e absoluto e invisivel. Com a regra acima o input volta ao fluxo, a margem o
+   empurra para fora da caixa de 20px e o quadrado cobre a primeira letra de "Gerados" e
+   "Externos". O id no seletor vence a regra da pagina. No SEI 5 essas regras nao existem mais
+   (a margem ja e 0) e no SEI 3 nao ha .newSEI. */
+.newSEI .infraCheckboxDiv input#chkSinDocumentosGerados,
+.newSEI .infraCheckboxDiv input#chkSinDocumentosRecebidos {
+    margin-left: 0;
+}
 div#dialogBoxDocLote p {
     margin: 10px 0;
     display: inline-block;
@@ -3986,9 +3980,6 @@ div#dialogBoxDocLote p {
 }
 #tabChartAtivPanel .chartAtivPanelDiv {
     padding: 20px 0;
-}
-.cke_contents.resizeDisplayLink {
-    min-height: 280px;
 }
 #checkNaoAssinados {
     font-size: 10pt;
@@ -4218,6 +4209,8 @@ div#dialogBoxDocLote p {
     top: 1em;
     color: #888;
     font-family: arial,verdana,helvetica,sans-serif !important;
+    left: initial;
+    font-size: 10pt !important;
 }
 .dialogBoxAI .response_bot_content p {
     margin: 0.7em 0;
@@ -4375,17 +4368,25 @@ div#dialogBoxDocLote p {
 .iconBoxAtividade .fa-layers.fa-fw {
     font-size: 1em;
 }
-.onoff-switch-label::before {
+label.infraAreaDados::before {
     box-sizing: initial;
 }
-.onoff-switch-label {
+label.infraAreaDados {
     margin-bottom: initial;
     box-sizing: initial;
 }
-.newSEI .editTableToggle .onoffswitch {
+.newSEI .editTableToggle div.infraAncoraSigla {
     margin: 5px 5px 0 0;
 }
 .chosen-container .chosen-results li {
     float: initial !important;
     padding: 5px 6px !important;
+}
+
+/* Icones dos botoes do SEI Pro na barra do editor (CKEditor 5). Os botoes usam a classe "fab" (fonte Font Awesome 5
+   Brands, que nao tem esses desenhos) e so apareciam pela regra ".newSEI button.ck-button i" do sei-slim.css. Desde o
+   Estilo Avancado (3.9), que desliga o estilo antigo (localStorage.seiSlim), a regra deixa de valer na janela do
+   editor e os botoes ficam vazios. Aqui a fonte certa vale sempre. */
+button.ck-button.cke_iconPro > i[class*="fa-"] {
+    font-family: "Font Awesome 5 Pro" !important;
 }

@@ -2,24 +2,28 @@
 
 ## ![SEI Pro Menu Suspenso](../img/icon-menususpenso.png) Menu Suspenso
 
-Essa funcionalidade torna o menu lateral do SEI suspenso na tela, otimizando o espaço útil da sua área de trabalho.
+O menu lateral do SEI ocupa uma faixa fixa da tela, mesmo quando você não está usando. Com o **Menu Suspenso**, ele fica **escondido e aparece por cima do conteúdo** só quando você precisa — as tabelas e documentos ganham a largura inteira da janela.
 
-> ![Menu Suspenso](../img/tela-menususpenso.gif)  
+> ![Menu Suspenso](../img/tela-menususpenso.gif)
 
-Por padrão, o **Menu Suspenso** vem desativado. Após instalar o SEI Pro, ative-o nas configurações da extensão:
+### Como usar
 
-Clique no ícone do **SEI Pro** na barra de extensões do Google Chrome:
+1. Clique no ícone de menu (☰), ao lado do logotipo do SEI, para abrir o menu — ele aparece por cima da tela, sem empurrar o conteúdo;
+2. Escolha a opção desejada;
+3. Para fechar, clique de novo no ícone, **fora do menu**, ou aperte **Esc**.
 
->  <img src="https://github.com/pedrohsoaresadv/sei-pro/raw/master/img/tela-seisheets.png" data-canonical-src="https://github.com/pedrohsoaresadv/sei-pro/raw/master/img/tela-seisheets.png" width="490"/>
+A tela sempre abre com o menu fechado, e o SEI Pro não guarda se você o deixou aberto: ao trocar de tela, ele volta a ficar escondido.
 
-Caso o ícone não esteja visível, fixe-o na barra de extensões.
+### Como ativar
 
->  <img src="https://github.com/pedrohsoaresadv/sei-pro/raw/master/img/tela-seisheets2.png" data-canonical-src="https://github.com/pedrohsoaresadv/sei-pro/raw/master/img/tela-seisheets2.png" width="473"/>
+A função vem **desligada** de fábrica. Para ligar, abra as [Configurações do SEI Pro](../pages/DESATIVARFUNCOES.md), aba **Geral**, seção **Controle de Processos**, e marque **Menu Suspenso**. Clique em **Salvar**. Vale também para as telas já abertas, sem recarregar o SEI.
 
-Ou cole o link na barra de endereços do navegador:
+### Bom saber
 
-> `chrome-extension://cnkocjlifhcemdapiomhehhmjmlmmgem/html/options.html`
+* No SEI 4 e 5, o ícone nativo de exibir/ocultar menu é trocado pelo ☰, para não haver dois botões fazendo a mesma coisa.
+* Em janelas estreitas (menos de 768 px), o SEI usa o menu de celular dele e o Menu Suspenso não interfere.
+* Veja também [Ordenar itens do menu](../pages/ORDERNARMENU.md), para deixar as opções que você mais usa no topo.
 
 ## Próximo item
 
-> [Filtrar e ordernar tabelas ao clicar no seu cabeçalho](../pages/ORDERNARTABELA.md)
+> [Ordenar itens do menu](../pages/ORDERNARMENU.md)

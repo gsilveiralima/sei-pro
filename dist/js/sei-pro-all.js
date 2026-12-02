@@ -3,10 +3,12 @@ var logBackup = console.log;
 var logMessages = [];
 var pagesInfiniteSearch = [];
 var frmPesquisaProtocolo = ($('#seiSearch').length) ? '#seiSearch' : '#frmPesquisaProtocolo';
-var divPaginas = typeof isNewSEI !== 'undefined' && isNewSEI ? 'div.pesquisaPaginas' : 'div.paginas';
 
 function getTableInfiniteSearch(ifrView, formID, tableID, index) {
     // console.log(pagesInfiniteSearch, index, pagesInfiniteSearch);
+    // isNewSEI vem do sei-functions-pro.js, que costuma chegar DEPOIS deste arquivo: resolvido no carregamento, o seletor
+    // ficava 'div.paginas' no SEI 4/5, a paginacao nunca era trocada e a rolagem parava na 2a pagina
+    var divPaginas = typeof isNewSEI !== 'undefined' && isNewSEI ? 'div.pesquisaPaginas' : 'div.paginas';
     if (pagesInfiniteSearch.length == 0 || $.inArray(index, pagesInfiniteSearch) === -1) {
         var form = ifrView.find(formID);
         var href = form.attr('action');
@@ -24,7 +26,7 @@ function getTableInfiniteSearch(ifrView, formID, tableID, index) {
             });
             param['hdnInicio'] = index;
             pagesInfiniteSearch.push(index);
-            ifrView.find(divPaginas).append('<label class="loadRemovePag"><i class="fas fa-sync fa-spin"></i></label>');
+            htmlPro(ifrView.find(divPaginas), '<label class="loadRemovePag"><i class="fas fa-sync fa-spin"></i></label>', 'append');
             // console.log(param, href);
 
         $.ajax({ 
@@ -32,11 +34,11 @@ function getTableInfiniteSearch(ifrView, formID, tableID, index) {
             data: param,
             url: href
         }).done(function (html) {
-            let $html = $(html);
+            let $html = lerHtmlPro(html);
             var table = $html.find(tableID);
             if(table.length > 0) {
                 table.each(function(index){
-                    ifrView.find(tableID).last().after($(this)[0].outerHTML);
+                    ifrView.find(tableID).last().after(this);
                 });
             } else {
                 param['hdnInicio'] = 0;
@@ -55,8 +57,13 @@ function getInfiniteSearch() {
     }  
 }
 function startPagesInfiniteSearch(index = false) {
-    $(isNewSEI ? '#divInfraAreaTelaD' :  window).scroll(function () { 
-       if ($(window).scrollTop() >= $(document).height() - $(window).height() - 120) {
+    $(isNewSEI ? '#divInfraAreaTelaD' :  window).scroll(function () {
+        // No SEI 4/5 quem rola e o #divInfraAreaTelaD e a janela fica parada; medir a janela ali dava verdadeiro
+        // em qualquer rolagem (ate para cima). Mede o proprio elemento que rolou.
+        var fimDaLista = (this === window)
+            ? $(window).scrollTop() >= $(document).height() - $(window).height() - 120
+            : this.scrollTop + this.clientHeight >= this.scrollHeight - 120;
+        if (fimDaLista) {
             getInfiniteSearch();
         }
     });
@@ -81,19 +88,6 @@ function initRangerSelectShift(TimeOut = 9000) {
         }, 500);
     }
 }
-function initHideMenuSistemaView(TimeOut = 9000) {
-    if (TimeOut <= 0) { return; }
-    if (typeof getOptionsPro !== 'undefined' && typeof hideMenuSistemaView !== 'undefined' && typeof checkConfigValue !== 'undefined' && typeof jmespath !== 'undefined') { 
-        if (verifyConfigValue('menususpenso')) {
-            hideMenuSistemaView();
-        }
-    } else {
-        setTimeout(function(){ 
-            initHideMenuSistemaView(TimeOut - 100); 
-            if(typeof verifyConfigValue !== 'undefined' && verifyConfigValue('debugpage'))console.log('Reload initHideMenuSistemaView'); 
-        }, 500);
-    }
-}
 function initSetMomentPtBr(TimeOut = 9000) {
     if (TimeOut <= 0) { return; }
     else if (TimeOut < 7000) { 
@@ -110,7 +104,10 @@ function initSetMomentPtBr(TimeOut = 9000) {
 }
 function initTableSorter(TimeOut = 9000) {
     if (TimeOut <= 0) { return; }
-    if (typeof corrigeTableSEI !== 'undefined' && typeof checkConfigValue !== 'undefined' && typeof jmespath !== 'undefined' && typeof $().tablesorter !== 'undefined') { 
+    // typeof moment: a extracao de texto das colunas de data (filterTextExtractDate) usa o moment, que entra por $.getScript
+    // em paralelo com o tablesorter. Se ele chegasse depois, 'moment is not defined' abortava o setTableSorter (tabela sem
+    // os botoes Baixar/Copiar/Pesquisar) e, na primeira chamada, o initSeiProAll inteiro.
+    if (typeof corrigeTableSEI !== 'undefined' && typeof checkConfigValue !== 'undefined' && typeof jmespath !== 'undefined' && typeof moment !== 'undefined' && typeof $().tablesorter !== 'undefined') { 
         if (checkConfigValue('ordernartabela') && $(frmPesquisaProtocolo).length == 0) {
             setTableSorter();
         }
@@ -133,14 +130,38 @@ function initInsertNewLinksMenu(TimeOut = 9000) {
         }, 500);
     }
 }
+// Icones dos itens no menu do SEI 4/5, no padrao dos nativos (SVG 24x24, desenhos do Material Design Icons).
+// A cor vem do link (currentColor), que o SEI pinta de #E7E7E7, a mesma dos SVGs nativos. O SEI 3 nao tem icones no menu.
+var iconesMenuPro = {
+    link: 'M10.59,13.41C11,13.8 11,14.44 10.59,14.83C10.2,15.22 9.56,15.22 9.17,14.83C7.22,12.88 7.22,9.71 9.17,7.76V7.76L12.71,4.22C14.66,2.27 17.83,2.27 19.78,4.22C21.73,6.17 21.73,9.34 19.78,11.29L18.29,12.78C18.3,11.96 18.17,11.14 17.89,10.36L18.36,9.88C19.54,8.71 19.54,6.81 18.36,5.64C17.19,4.46 15.29,4.46 14.12,5.64L10.59,9.17C9.41,10.34 9.41,12.24 10.59,13.41M13.41,9.17C13.8,8.78 14.44,8.78 14.83,9.17C16.78,11.12 16.78,14.29 14.83,16.24V16.24L11.29,19.78C9.34,21.73 6.17,21.73 4.22,19.78C2.27,17.83 2.27,14.66 4.22,12.71L5.71,11.22C5.7,12.04 5.83,12.86 6.11,13.65L5.64,14.12C4.46,15.29 4.46,17.19 5.64,18.36C6.81,19.54 8.71,19.54 9.88,18.36L13.41,14.83C14.59,13.66 14.59,11.76 13.41,10.59C13,10.2 13,9.56 13.41,9.17Z',
+    historico: 'M13.5,8H12V13L16.28,15.54L17,14.33L13.5,12.25V8M13,3A9,9 0 0,0 4,12H1L4.96,16.03L9,12H6A7,7 0 0,1 13,5A7,7 0 0,1 20,12A7,7 0 0,1 13,19C11.07,19 9.32,18.21 8.06,16.94L6.64,18.36C8.27,20 10.5,21 13,21A9,9 0 0,0 22,12A9,9 0 0,0 13,3',
+    pdf: 'M19 3H5C3.9 3 3 3.9 3 5V19C3 20.1 3.9 21 5 21H19C20.1 21 21 20.1 21 19V5C21 3.9 20.1 3 19 3M9.5 11.5C9.5 12.3 8.8 13 8 13H7V15H5.5V9H8C8.8 9 9.5 9.7 9.5 10.5V11.5M14.5 13.5C14.5 14.3 13.8 15 13 15H10.5V9H13C13.8 9 14.5 9.7 14.5 10.5V13.5M18.5 10.5H17V11.5H18.5V13H17V15H15.5V9H18.5V10.5M12 10.5H13V13.5H12V10.5M7 10.5H8V11.5H7V10.5Z',
+    lote: 'M22,4H14L12,2H6A2,2 0 0,0 4,4V16A2,2 0 0,0 6,18H22A2,2 0 0,0 24,16V6A2,2 0 0,0 22,4M2,6H0V11H0V20A2,2 0 0,0 2,22H20V20H2V6Z'
+};
+function iconeMenuPro(nome) {
+    if (!isNewSEI || !iconesMenuPro[nome]) return '';
+    // O desenho das pastas ocupa os 24px inteiros; a folga no viewBox o deixa do tamanho dos outros.
+    var viewBox = nome == 'lote' ? '-1 -1 26 26' : '0 0 24 24';
+    return '<svg class="iconMenuPro" width="24" height="24" viewBox="'+viewBox+'" aria-hidden="true"><path fill="currentColor" d="'+iconesMenuPro[nome]+'"/></svg>';
+}
 function insertNewLinksMenu() {
-    if ($(idMenu).find('.newLinksMenuPro').length == 0) {
-        var newLinkMenu =  '<li><a id="pesquisaLinkPermanentePro" class="newLinksMenuPro" onclick="initBoxSearchProtocoloSEI()"><span>Pesquisar Link Permanente</span></a></li>';
+    // A trava olha o primeiro item desta lista, e nao a classe: o item "Agente de IA" (agente-ia/src/ponte/aba.ts)
+    // usa a mesma classe newLinksMenuPro e, entrando antes, fazia estes quatro itens nunca aparecerem (desde a 2.0).
+    if ($(idMenu).find('#pesquisaLinkPermanentePro').length == 0) {
+        var newLinkMenu =  '<li><a id="pesquisaLinkPermanentePro" class="newLinksMenuPro" data-spro-click="initBoxSearchProtocoloSEI" data-spro-args="'+argsPro()+'">'+iconeMenuPro('link')+'<span>Pesquisar Link Permanente</span></a></li>';
 
-        if (checkConfigValue('historicoproc')) newLinkMenu += '<li><a id="historicoProcessosPro" class="newLinksMenuPro" onclick="getHistoryProcessosPro()"><span>Hist\u00F3rico de Processos Visitados</span></a></li>';
+        if (checkConfigValue('historicoproc')) newLinkMenu += '<li><a id="historicoProcessosPro" class="newLinksMenuPro" data-spro-click="getHistoryProcessosPro" data-spro-args="'+argsPro()+'">'+iconeMenuPro('historico')+'<span>Hist\u00F3rico de Processos Visitados</span></a></li>';
+        if (checkConfigValue('ferramentaspdf')) newLinkMenu += '<li><a id="ferramentasPdfPro" class="newLinksMenuPro" href="'+URL_SPRO+'html/ferramentas-pdf.html" target="_blank" rel="noopener">'+iconeMenuPro('pdf')+'<span>Ferramentas de PDF</span></a></li>';
+        if (checkConfigValue('proclote')) newLinkMenu += '<li><a id="processosLotePro" class="newLinksMenuPro" data-spro-click="abrirProcessosLotePro">'+iconeMenuPro('lote')+'<span>Processos em Lote</span></a></li>';
         if (checkConfigValue('ordenarmenu')) initMenuSEISortable();
-        $(idMenu).append(newLinkMenu);
+        htmlPro($(idMenu), newLinkMenu, 'append');
     }
+}
+// Ponte para o modulo TS dos Processos em lote (init_processos_lote.js): so dispara o evento dele. Sem o content
+// script na tela (a Pesquisa, por exemplo), avisa em vez de o item do menu nao fazer nada, em silencio.
+function abrirProcessosLotePro() {
+    if (document.documentElement.hasAttribute('data-seipro-processos-lote')) { document.dispatchEvent(new CustomEvent('spro-processos-lote-abrir')); return; }
+    alertaBoxPro('Error', 'exclamation-triangle', 'N\u00E3o foi poss\u00EDvel abrir os Processos em Lote nesta tela. Recarregue a p\u00E1gina (F5) e tente de novo.');
 }
 function setTableSorter() {
     var observerFilterTable = new MutationObserver(function(mutations) {
@@ -164,7 +185,7 @@ function setTableSorter() {
         tableSorter.each(function(){
             if ($(this).find('table').hasClass('infraTableOrdenacao')) { 
                 $('#divInfraAreaTabela table.infraTable table.infraTableOrdenacao').each(function(){
-                    $(this).after($(this).text()).remove();
+                    $(this).after(document.createTextNode($(this).text())).remove();
                 });
             }
             corrigeTableSEI(this);
@@ -255,15 +276,15 @@ function setTableSorter() {
             var filter = $(this).find('.tablesorter-filter-row').get(0);
             setTimeout(function(){ 
                 var htmlFilter =    '<div class="btn-group filterIfraTable" role="group" style="left: 0; top: -20px;z-index: 999; position: absolute;">'+
-                                    '   <button type="button" onclick="downloadTablePro(this)" data-icon="fas fa-download" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Baixar" class="btn btn-sm btn-light">'+
+                                    '   <button type="button" data-spro-click="downloadTablePro" data-icon="fas fa-download" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Baixar" class="btn btn-sm btn-light">'+
                                     '       <i class="fas fa-download" style="padding-right: 3px; cursor: pointer; font-size: 10pt; color: #888;"></i>'+
                                     '       <span class="text">Baixar</span>'+
                                     '   </button>'+
-                                    '   <button type="button" onclick="copyTablePro(this)" data-icon="fas fa-copy" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Copiar" class="btn btn-sm btn-light">'+
+                                    '   <button type="button" data-spro-click="copyTablePro" data-icon="fas fa-copy" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Copiar" class="btn btn-sm btn-light">'+
                                     '       <i class="fas fa-copy" style="padding-right: 3px; cursor: pointer; font-size: 10pt; color: #888;"></i>'+
                                     '       <span class="text">Copiar</span>'+
                                     '   </button>'+
-                                    '   <button type="button" onclick="filterIfraTable(this)" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Pesquisar" class="btn btn-sm btn-light '+(_this.find('tr.tablesorter-filter-row').hasClass('hideme') ? '' : 'active')+'">'+
+                                    '   <button type="button" data-spro-click="filterIfraTable" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Pesquisar" class="btn btn-sm btn-light '+(_this.find('tr.tablesorter-filter-row').hasClass('hideme') ? '' : 'active')+'">'+
                                     '       <i class="fas fa-search" style="padding-right: 3px; cursor: pointer; font-size: 10pt;"></i>'+
                                     '       Pesquisar'+
                                     '   </button>'+
@@ -273,7 +294,7 @@ function setTableSorter() {
                                     // '</a>'+
                                     '';
                 _this.find('thead .filterIfraTable').remove();
-                _this.find('thead').prepend(htmlFilter);
+                htmlPro(_this.find('thead'), htmlFilter, 'prepend');
                 observerFilterTable.observe(filter, {
                     attributes: true
                 });
@@ -363,7 +384,7 @@ function getTablePesquisaDownload(this_, mode){
                     '</table>';
 
     if (mode == 'download') {
-        downloadTablePesquisa(this_, $(htmlTable));
+        downloadTablePesquisa(this_, lerHtmlPro(htmlTable));
     } else if (mode == 'copy') {
         copyTablePesquisa(this_, htmlTable);
     }
@@ -392,35 +413,45 @@ function downloadTablePesquisa(this_, table){
 
 }
 function setTablePesquisaDownload() {
-    var htmlFilter =    '<div class="btn-group filterIfraTable" role="group" style="'+(isNewSEI ? 'right: 220px;top: 10px;z-index: 999;position: absolute;' : 'right: 0;top: -40px;z-index: 999;position: absolute;')+'">'+
-                        '   <button type="button" onclick="getTablePesquisaDownload(this, \'download\')" data-icon="fas fa-download" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Baixar Lista" class="btn btn-sm btn-light">'+
+    var htmlFilter =    '<div class="btn-group filterIfraTable" role="group" style="'+(typeof isNewSEI !== 'undefined' && isNewSEI ? 'right: 220px;top: 10px;z-index: 999;position: absolute;' : 'right: 0;top: -40px;z-index: 999;position: absolute;')+'">'+
+                        '   <button type="button" data-spro-click="getTablePesquisaDownload" data-spro-args="'+argsPro('$el', 'download')+'" data-icon="fas fa-download" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Baixar Lista" class="btn btn-sm btn-light">'+
                         '       <i class="fas fa-download" style="padding-right: 3px; cursor: pointer; font-size: 10pt; color: #888;"></i>'+
                         '       <span class="text">Baixar Lista</span>'+
                         '   </button>'+
-                        '   <button type="button" onclick="getTablePesquisaDownload(this, \'copy\')" data-icon="fas fa-copy" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Copiar" class="btn btn-sm btn-light">'+
+                        '   <button type="button" data-spro-click="getTablePesquisaDownload" data-spro-args="'+argsPro('$el', 'copy')+'" data-icon="fas fa-copy" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Copiar" class="btn btn-sm btn-light">'+
                         '       <i class="fas fa-copy" style="padding-right: 3px; cursor: pointer; font-size: 10pt; color: #888;"></i>'+
                         '       <span class="text">Copiar</span>'+
                         '   </button>'+
-                        '   <button type="button" onclick="downloadAllDocsSearch(this)" data-icon="fas fa-download" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Baixar Documentos" class="btn btn-sm btn-light">'+
+                        '   <button type="button" data-spro-click="downloadAllDocsSearch" data-icon="fas fa-download" style="padding: 0.1rem .5rem; font-size: 9pt;" data-value="Baixar Documentos" class="btn btn-sm btn-light">'+
                         '       <i class="fas fa-download" style="padding-right: 3px; cursor: pointer; font-size: 10pt; color: #888;"></i>'+
                         '       <span class="text">Baixar Documentos</span>'+
                         '   </button>'+
                         '</div>';
 
-    var tablePesquisa = $(frmPesquisaProtocolo).find(isNewSEI ? '#conteudo .pesquisaBarra' : '#conteudo');
+    var tablePesquisa = $(frmPesquisaProtocolo).find(typeof isNewSEI !== 'undefined' && isNewSEI ? '#conteudo .pesquisaBarra' : '#conteudo');
         tablePesquisa.css('position','relative').find('.filterIfraTable').remove();
-        tablePesquisa.prepend(htmlFilter);
+        htmlPro(tablePesquisa, htmlFilter, 'prepend');
         if (typeof URL_SPRO !== 'undefined') $.getScript(URL_SPRO+"js/lib/moment.min.js"); 
 }
-function initTablePesquisaDownload() {
+function initTablePesquisaDownload(TimeOut = 9000) {
+    if (TimeOut <= 0) { return; }
     var resultado = $(frmPesquisaProtocolo).find(typeof isNewSEI !== 'undefined' && isNewSEI ? '#conteudo table.pesquisaResultado' : '#conteudo table.resultado');
     if (resultado.length > 0) {
         setTablePesquisaDownload();
-        if (!isNewSEI) initScrollToElement();
+        if (typeof isNewSEI !== 'undefined' && !isNewSEI) initScrollToElement();
+    } else {
+        // A tabela de resultados da pesquisa pode ainda nao estar no DOM quando esta funcao roda.
+        // Antes havia uma unica tentativa: se ela chegasse depois, os botoes "Baixar Lista",
+        // "Copiar" e "Baixar Documentos" nunca eram injetados e so apareciam recarregando a
+        // pagina ate acertar o timing. Passa a repetir a checagem como os demais init* do projeto.
+        setTimeout(function () {
+            initTablePesquisaDownload(TimeOut - 100);
+            if (typeof verifyConfigValue !== 'undefined' && verifyConfigValue('debugpage')) console.log('Reload initTablePesquisaDownload => ' + TimeOut);
+        }, 500);
     }
 }
 function initScrollToElement(TimeOut = 9000) {
-    if (TimeOut <= 0 || parent.window.name != '') { return; }
+    if (TimeOut <= 0 || (typeof isJanelaAuxiliarPro === 'function' ? isJanelaAuxiliarPro(parent) : parent.window.name != '')) { return; }
     if (typeof scrollToElement !== 'undefined') {
         scrollToElement($('html'), $(frmPesquisaProtocolo).find('#conteudo table.resultado'), 50);
     } else {
@@ -428,34 +459,6 @@ function initScrollToElement(TimeOut = 9000) {
             initScrollToElement(TimeOut - 100); 
             if(typeof verifyConfigValue !== 'undefined' && verifyConfigValue('debugpage'))console.log('Reload initScrollToElement => '+TimeOut); 
         }, 500);
-    }
-}
-function initAppendIconFavorites(TimeOut = 9000) {
-    var table = $('#frmRelBlocoProtocoloLista .infraTable, #frmAcompanhamentoLista .infraTable, #frmProcedimentoSobrestar .infraTable');
-    if (TimeOut <= 0 || parent.window.name != '' ||  table.length == 0) { return; }
-    if (typeof getParamsUrlPro !== 'undefined' && typeof checkConfigValue !== 'undefined' && typeof htmlIconFavorites !== 'undefined' && typeof getStoreFavoritePro !== 'undefined') {
-        if (checkConfigValue('gerenciarfavoritos')) {
-            setAppendIconFavorites();
-        }
-    } else {
-        setTimeout(function(){ 
-            initAppendIconFavorites(TimeOut - 100); 
-            if(typeof verifyConfigValue !== 'undefined' && verifyConfigValue('debugpage'))console.log('Reload initAppendIconFavorites => '+TimeOut); 
-        }, 500);
-    }
-}
-function setAppendIconFavorites() {
-    var table = $('#frmRelBlocoProtocoloLista .infraTable, #frmAcompanhamentoLista .infraTable, #frmProcedimentoSobrestar .infraTable');
-    if (table.length > 0) {
-        table.find('tbody tr').each(function(){
-            var _this = $(this);
-            var td = _this.find('td').eq(2);
-            var id_procedimento = td.find('a[href*="acao=procedimento_trabalhar"]').attr('href');
-                id_procedimento = (typeof id_procedimento !== 'undefined') ? String(getParamsUrlPro(id_procedimento).id_procedimento) : false;
-            var iconStar = (id_procedimento) ? htmlIconFavorites(id_procedimento, 'left') : '';
-                td.find('.iconFavoritePro').remove();
-                td.prepend(iconStar);
-        });
     }
 }
 function setOnClickExcluirProcBloco() {
@@ -489,7 +492,7 @@ function appendIconEntidade() {
     }
 }
 function initGetConfigHost(TimeOut = 9000) {
-    if (TimeOut <= 0 || parent.window.name != '') { return; }
+    if (TimeOut <= 0 || (typeof isJanelaAuxiliarPro === 'function' ? isJanelaAuxiliarPro(parent) : parent.window.name != '')) { return; }
     if (typeof getConfigHost === 'function' && typeof urlServerAtiv !== 'undefined') {
         if (sessionStorage.getItem('configHost_Pro') !== null) {
             setConfigHost(JSON.parse(sessionStorage.getItem('configHost_Pro')), loadScriptEntidade);
@@ -504,8 +507,9 @@ function initGetConfigHost(TimeOut = 9000) {
     }
 }
 function initReplaceSelectAll(TimeOut = 12000) {
-    if (TimeOut <= 0 || parent.window.name != '') { return; }
-    if (typeof $().chosen !== 'undefined' && typeof verifyConfigValue === 'function') {
+    if (TimeOut <= 0 || (typeof isJanelaAuxiliarPro === 'function' ? isJanelaAuxiliarPro(parent) : parent.window.name != '')) { return; }
+    // typeof jmespath: ver initPagesInfiniteSearch
+    if (typeof $().chosen !== 'undefined' && typeof verifyConfigValue === 'function' && typeof jmespath !== 'undefined') {
         if (parent.verifyConfigValue('substituiselecao') && $('#frmDocumentoGeracaoMultiplo').length == 0 ) { 
             $('select')
                 .not('[multiple]')
@@ -555,8 +559,9 @@ function filterIfraTable(this_) {
     }
 }
 function initRemovePaginacaoAll(TimeOut = 9000) {
-    if (TimeOut <= 0 || parent.window.name != '') { return; }
-    if (typeof verifyConfigValue !== 'undefined') {
+    if (TimeOut <= 0 || (typeof isJanelaAuxiliarPro === 'function' ? isJanelaAuxiliarPro(parent) : parent.window.name != '')) { return; }
+    // typeof jmespath: ver initPagesInfiniteSearch
+    if (typeof verifyConfigValue !== 'undefined' && typeof jmespath !== 'undefined') {
         if (verifyConfigValue('removepaginacao')) {
             if ($('#frmAcompanhamentoLista').length > 0) {
                 getTablePaginacao($('#divInfraAreaTela'), '#frmAcompanhamentoLista', '#divInfraAreaTabela table', 1);
@@ -598,8 +603,13 @@ function initRemovePaginacaoAll(TimeOut = 9000) {
     }
 }
 function initPagesInfiniteSearch(TimeOut = 9000) {
-    if (TimeOut <= 0 || parent.window.name != '') { return; }
-    if (typeof verifyConfigValue !== 'undefined') {
+    if (TimeOut <= 0 || (typeof isJanelaAuxiliarPro === 'function' ? isJanelaAuxiliarPro(parent) : parent.window.name != '')) { return; }
+    // verifyConfigValue le as opcoes com o jmespath do mundo da PAGINA e, sem ele, devolve sempre false. Na Pesquisa (e
+    // nas demais telas que so tem o init_all.js) quem injeta o jmespath na pagina e o initSeiProAll, no mesmo instante
+    // em que agenda esta funcao: o typeof jmespath do init_all.js roda no mundo isolado, onde o manifest ja o carregou,
+    // e nunca injeta. Se o jmespath chegasse depois, a opcao era lida como desligada uma unica vez e a rolagem infinita
+    // nao era ligada ate recarregar. Espera o jmespath como ja faz initTableSorter.
+    if (typeof verifyConfigValue !== 'undefined' && typeof jmespath !== 'undefined') {
         if (verifyConfigValue('rolageminfinita') && $(frmPesquisaProtocolo).length > 0) {
             startPagesInfiniteSearch();
         }
@@ -611,7 +621,7 @@ function initPagesInfiniteSearch(TimeOut = 9000) {
     }
 }
 function initQuickViewSearch(TimeOut = 9000) {
-    if (TimeOut <= 0 || parent.window.name != '') { return; }
+    if (TimeOut <= 0 || (typeof isJanelaAuxiliarPro === 'function' ? isJanelaAuxiliarPro(parent) : parent.window.name != '')) { return; }
     if (typeof verifyConfigValue !== 'undefined') {
         if ($(frmPesquisaProtocolo).length > 0) {
             startQuickViewSearch();
@@ -628,18 +638,27 @@ function markQuickViewSearch(this_) {
     $('#conteudo .resultado tr.infraTrAcessada').removeClass('infraTrAcessada');
     _this.closest('tr').addClass('infraTrAcessada');
 }
+// Dois handlers numa acao so: o onclick fazia markQuickViewSearch(this);openSEINrPro(this, nr).
+function abrirVisualizacaoRapidaPro(el, nrSEI) {
+    markQuickViewSearch(el);
+    openSEINrPro(el, nrSEI);
+}
+function abrirAnexoRapidoPro(el) {
+    markQuickViewSearch(el);
+    openDialogAnexo(el);
+}
 function startQuickViewSearch() { 
     $('a.quickview').remove();
     $(isNewSEI ? '#conteudo .pesquisaTituloEsquerda a[href*="controlador.php?acao=documento_visualizar"]' : '#conteudo .resultado a[href*="controlador.php?acao=documento_visualizar"]').each(function(){
         var nrSEI = isNewSEI ? $(this).closest('tr').find('td.pesquisaTituloDireita a').text().trim() :  $(this).closest('tr').find('td.resTituloDireita').text().trim();
-        var html = '<a class="quickview" style="font-size: 12px;" onmouseover="return infraTooltipMostrar(\'Visualiza\u00E7\u00E3o r\u00E1pida\');" onmouseout="return infraTooltipOcultar();" onclick="markQuickViewSearch(this);openSEINrPro(this, \''+nrSEI+'\')"><i style="margin: 0 3px;" class="fas fa-eye azulColor"></i></a>';
-        $(this).after(html);
+        var html = '<a class="quickview" style="font-size: 12px;" data-spro-tip="Visualiza\u00E7\u00E3o r\u00E1pida" data-spro-click="abrirVisualizacaoRapidaPro" data-spro-args="'+argsPro('$el', String(nrSEI))+'"><i style="margin: 0 3px;" class="fas fa-eye azulColor"></i></a>';
+        htmlPro($(this), html, 'after');
     });
     $(isNewSEI ? '#conteudo .pesquisaTituloEsquerda a[href*="controlador.php?acao=documento_download_anexo"]' : '#conteudo .resultado a[href*="controlador.php?acao=documento_download_anexo"]').each(function(){
         var href = $(this).attr('href');
         var text = $(this).text();
-        var html = '<a class="quickview" style="font-size: 12px;" onmouseover="return infraTooltipMostrar(\'Visualiza\u00E7\u00E3o r\u00E1pida\');" onmouseout="return infraTooltipOcultar();" onclick="markQuickViewSearch(this);openDialogAnexo(this)" data-url="'+href+'" data-title="'+text+'"><i style="margin: 0 3px;" class="fas fa-eye azulColor"></i></a>';
-        $(this).after(html);
+        var html = '<a class="quickview" style="font-size: 12px;" data-spro-tip="Visualiza\u00E7\u00E3o r\u00E1pida" data-spro-click="abrirAnexoRapidoPro" data-url="'+href+'" data-title="'+text+'"><i style="margin: 0 3px;" class="fas fa-eye azulColor"></i></a>';
+        htmlPro($(this), html, 'after');
     });
 }
 function downloadAllDocsSearch(this_) {
@@ -660,21 +679,21 @@ function downloadAllDocsSearch(this_) {
         var text = $(this).text().trim();
         var href = $(this).attr('href');
         var nrSEI = isNewSEI ? $(this).closest('tr').find('td.pesquisaTituloDireita a').text().trim() :  $(this).closest('tr').find('td.resTituloDireita').text().trim();
-        var html = '<a class="downloadview" style="font-size: 12px;" onmouseover="return infraTooltipMostrar(\'Baixando documento...\');" onmouseout="return infraTooltipOcultar();"><i style="margin: 0 3px;" class="fas fa-hourglass-half roxoColor"></i></a>';
-        $(this).after(html);
+        var html = '<a class="downloadview" style="font-size: 12px;" data-spro-tip="Baixando documento..."><i style="margin: 0 3px;" class="fas fa-hourglass-half roxoColor"></i></a>';
+        htmlPro($(this), html, 'after');
         var _this = $(this).closest('td').find('.downloadview');
         console.log(text, href, nrSEI);
         setTimeout(function(){
             if (typeof href !== 'undefined' && href.indexOf('?acao=documento_visualizar') !== -1) {
                 getIDProtocoloSEI(nrSEI,  
                     function(html){
-                        let $html = $(html);
+                        let $html = lerHtmlPro(html);
                         var param = getParamsUrlPro($html.find('#ifrArvore').attr('src'));
                             console.log(param);
                             openDialogDoc(param, true, _this);
                     }, 
                     function(){
-                        _this.attr('onmouseover','return infraTooltipMostrar(\'Erro ao baixar documento\')').find('i').attr('class', 'fas fa-exclamation-circle vermelhoColor');
+                        _this.attr('data-spro-tip', 'Erro ao baixar documento').find('i').attr('class', 'fas fa-exclamation-circle vermelhoColor');
                     }
                 );
             } else if (typeof href !== 'undefined' && href.indexOf('?acao=documento_download_anexo') !== -1) {
@@ -684,14 +703,14 @@ function downloadAllDocsSearch(this_) {
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
-                _this.attr('onmouseover','return infraTooltipMostrar(\'Documento baixado\')').find('i').attr('class', 'fas fa-download verdeColor');
+                _this.attr('data-spro-tip', 'Documento baixado').find('i').attr('class', 'fas fa-download verdeColor');
                 _this.closest('tr').addClass('infraTrAcessada').addClass('infraDocBaixado');
             }
         }, index*2000);
     });
 }
 function initObserveUrlPage(TimeOut = 9000) {
-    if (TimeOut <= 0 || parent.window.name != '') { return; }
+    if (TimeOut <= 0 || (typeof isJanelaAuxiliarPro === 'function' ? isJanelaAuxiliarPro(parent) : parent.window.name != '')) { return; }
     if (typeof getParamsUrlPro !== 'undefined') {
         observeUrlPage();
     } else {
@@ -731,12 +750,16 @@ function observeUrlPage() {
     }
 }
 function initSlimPro() {
+    // Com o Estilo Avancado no pacote (marca posta pelo init_estilo.js), o interruptor e a paleta controlam o novo
+    // e o estilo antigo fica desativado. O content script ouve os eventos abaixo e mantem o interruptor em dia.
+    var estilo2 = document.documentElement.hasAttribute('data-spro-estilo2');
+    var estiloLigado = estilo2 ? document.documentElement.hasAttribute('data-spro-tema-ativo') : !!localStorage.getItem('seiSlim');
     var htmlSlimPro =   '       <div data-ref="infraAcaoBarraSistema" style="display: inline-block;float: right;margin:3px 10px 0 0">'+
-                        '           <div class="onoffswitch" style="display:inline-block;transform:scale(0.7)" onmouseout="return infraTooltipOcultar();" onmouseover="return infraTooltipMostrar(\''+(localStorage.getItem('seiSlim') ? 'Desativar estilo avan\u00E7ado' : 'Ativar estilo avan\u00E7ado')+'\')">'+
-                        '               <input type="checkbox" onchange="changeSlimPro(this)" name="onoffswitch" class="onoffswitch-checkbox" id="changeSlimPro" tabindex="0" '+(localStorage.getItem('seiSlim') ? 'checked' : '')+'>'+
-                        '               <label class="onoff-switch-label" for="changeSlimPro" style="border-color: #ffffff7a;"></label>'+
+                        '           <div class="infraAncoraSigla" style="display:inline-block;transform:scale(0.7)" onmouseout="return infraTooltipOcultar();" onmouseover="return infraTooltipMostrar(\''+(estiloLigado ? 'Desativar estilo avan\u00E7ado' : 'Ativar estilo avan\u00E7ado')+'\')">'+
+                        '               <input type="checkbox" onchange="'+(estilo2 ? "document.dispatchEvent(new CustomEvent('spro-estilo2-alternar'))" : 'changeSlimPro(this)')+'" name="infraAncoraSigla" class="infraLinkOrgao" id="changeSlimPro" tabindex="0" '+(estiloLigado ? 'checked' : '')+'>'+
+                        '               <label class="infraAreaDados" for="changeSlimPro" style="border-color: #ffffff7a;"></label>'+
                         '           </div>'+
-                        '           <i onclick="openStyleBoxSlimPro()" onmouseout="return infraTooltipOcultar();" onmouseover="return infraTooltipMostrar(\''+(localStorage.getItem('seiSlim') ? 'Escolher cor principal' : 'Ativar estilo avan\u00E7ado')+'\')" class="fas fa-palette brancoColor" style="float: right;font-size: 16pt;cursor: pointer;"></i> '+
+                        '           <i onclick="'+(estilo2 ? "document.dispatchEvent(new CustomEvent('spro-estilo2-paleta'))" : 'openStyleBoxSlimPro()')+'" onmouseout="return infraTooltipOcultar();" onmouseover="return infraTooltipMostrar(\''+(estilo2 ? 'Personalizar a apar\u00EAncia' : (localStorage.getItem('seiSlim') ? 'Escolher cor principal' : 'Ativar estilo avan\u00E7ado'))+'\')" class="fas fa-palette brancoColor" style="float: right;font-size: 16pt;cursor: pointer;"></i> '+
                         '       </div>';
 
     var htmlDarkMode =   '           <i onclick="setDarkModePro(this)" id="iconDarkMode" onmouseout="return infraTooltipOcultar();" onmouseover="return infraTooltipMostrar(\''+(localStorage.getItem('darkModePro') ? 'Desativar modo noturno' : 'Ativar modo noturno')+'\')" class="fas fa-'+(localStorage.getItem('darkModePro') ? 'house-day' : 'house-night')+' brancoColor" style="font-size: 16pt;cursor: pointer;position: absolute;margin: 5px -35px;"></i> ';
@@ -765,15 +788,15 @@ function initStyleBoxSlimPro(TimeOut = 9000) {
 }
 function initMarcadorUserColor(TimeOut = 9000) {
     if (TimeOut <= 0) { return; }
-    if (typeof extractHexColor !== 'undefined' ) { 
+    // typeof jmespath: ver initPagesInfiniteSearch
+    if (typeof extractHexColor !== 'undefined' && typeof jmespath !== 'undefined') { 
         if (checkConfigValue('coresmarcadores')) {
             setMarcadorUserColor();
         }
     } else {
         setTimeout(function(){ 
             initMarcadorUserColor(TimeOut - 100); 
-            //if(typeof verifyConfigValue !== 'undefined' && verifyConfigValue('debugpage')) 
-            console.log('Reload initMarcadorUserColor'); 
+            if(typeof verifyConfigValue !== 'undefined' && verifyConfigValue('debugpage')) console.log('Reload initMarcadorUserColor'); 
         }, 500);
     }
 }
@@ -784,9 +807,9 @@ function setMarcadorUserColor() {
             oldColor = (oldColor !== null) ? oldColor : '';
         var htmlUserColor = '<div style="position: absolute;top: 0;left: 63%;">'+
                             '   <label id="lblUserColor" for="txaUserColor" style="display: block;" class="infraLabelOpcional">Cor Personalizada:</label>'+
-                            '   <input onchange="changeMarcadorUserColor(this)" type="color" value="'+oldColor+'">'+
+                            '   <input data-spro-change="changeMarcadorUserColor" type="color" value="'+oldColor+'">'+
                             '</div>';
-        txtNome.after(htmlUserColor);
+        htmlPro(txtNome, htmlUserColor, 'after');
         replaceColorsIcons($('#selStaIcone a.dd-option'));
         replaceColorsIcons($('#selStaIcone a.dd-selected'));
     } else if ($('#frmGerenciarMarcador').length) {
@@ -860,7 +883,8 @@ function initQRCodeLib() {
 }
 function initNewProcDefault(TimeOut = 9000) {
     if (TimeOut <= 0) { return; }
-    if ($('form#frmProcedimentoCadastro').length && typeof moment == 'function') {
+    // typeof jmespath: ver initPagesInfiniteSearch (setNewProcDefault le as opcoes uma unica vez)
+    if ($('form#frmProcedimentoCadastro').length && typeof moment == 'function' && typeof jmespath !== 'undefined') {
         setNewProcDefault();
     } else if (!$('#frmProcedimentoControlar').length) {
         setTimeout(function(){ 
@@ -871,8 +895,15 @@ function initNewProcDefault(TimeOut = 9000) {
     }
 }
 function initConfigSEIPro() {
-    if ($('form#frmInfraConfigurar').length) {
-        let ifrConfig = `<iframe id="ifrConfig" src="${URL_SPRO}html/options.html" style="border: 0;margin: 20px auto;display: block;height: 800px" width="800" frameborder="0" scrolling="yes"></iframe>`;
+    if ($('form#frmInfraConfigurar').length && typeof URL_SPRO !== 'undefined') {
+        // Construido por DOM API: o sanitizador do portao remove <iframe>.
+        let ifrConfig = document.createElement('iframe');
+        ifrConfig.id = 'ifrConfig';
+        ifrConfig.src = URL_SPRO + 'html/options.html';
+        ifrConfig.setAttribute('style', 'border: 0;margin: 20px auto;display: block;height: 800px');
+        ifrConfig.setAttribute('width', '800');
+        ifrConfig.setAttribute('frameborder', '0');
+        ifrConfig.setAttribute('scrolling', 'yes');
         $('#ifrConfig').remove();
         $('#frmInfraConfigurar').after(ifrConfig);
         setTimeout(() => {
@@ -885,8 +916,11 @@ function initConfigSEIPro() {
 }
 function initCaixaSelecaoUnidadesSEI(TimeOut = 9000) {
     if (TimeOut <= 0) { return; }
-    if (typeof verifyConfigValue !== 'undefined' && verifyConfigValue('trocaunidade') && typeof getUnidadesPermissaoSEI === 'function') {
-        if (!$('#ifrArvore').length) { getUnidadesPermissaoSEI() }
+    // typeof jmespath: ver initPagesInfiniteSearch. O checkHostLimit tambem le 'disablequery' pelo jmespath e, sem ele,
+    // devolve sempre false: avaliado no initSeiProAll, no mesmo instante em que o jmespath e pedido, montava a caixa (e
+    // fazia a consulta a troca de unidade) mesmo com as consultas adicionais desativadas. Por isso fica aqui dentro.
+    if (typeof verifyConfigValue !== 'undefined' && typeof checkHostLimit !== 'undefined' && typeof jmespath !== 'undefined' && verifyConfigValue('trocaunidade') && typeof getUnidadesPermissaoSEI === 'function') {
+        if (!checkHostLimit() && !$('#ifrArvore').length) { getUnidadesPermissaoSEI() }
     } else {
         setTimeout(function(){ 
             initCaixaSelecaoUnidadesSEI(TimeOut - 100); 
@@ -899,38 +933,36 @@ function initSeiProAll() {
     if (typeof DOMPurify === 'undefined' && typeof URL_SPRO !== 'undefined') $.getScript(URL_SPRO+"js/lib/purify.min.js");
     if (typeof moment === 'undefined' && typeof URL_SPRO !== 'undefined') $.getScript(URL_SPRO+"js/lib/moment.min.js");
     if (typeof $.tablesorter === 'undefined' && typeof URL_SPRO !== 'undefined') $.getScript(URL_SPRO+"js/lib/jquery.tablesorter.combined.min.js");
-    if (typeof $().chosen === 'undefined' && typeof URL_SPRO !== 'undefined') $.getScript(URL_SPRO+"js/lib/chosen.jquery.min.js");
+    if (typeof $().chosen === 'undefined' && typeof URL_SPRO !== 'undefined') $.getScript(URL_SPRO+"js/lib/chosen.jquery.min.js"); 
 
-    if (typeof checkHostLimit !== 'undefined' && !checkHostLimit()) initCaixaSelecaoUnidadesSEI();
-    initInfraImg();
+    if (typeof checkHostLimit !== 'undefined') initCaixaSelecaoUnidadesSEI();
+    if (!!localStorage.getItem('seiSlim')) initInfraImg();
     checkPageParent();
     setTimeout(() => { initMarcadorUserColor() }, 500);
-    if (!isNewSEI) initNewProcDefault();
+    if (typeof isNewSEI !== 'undefined' && !isNewSEI) initNewProcDefault();
     appendVersionSEIPro();
     initTableSorter();
     repairLnkControleProcesso();
     initRangerSelectShift();
-    initHideMenuSistemaView();
     initInsertNewLinksMenu();
     initSetMomentPtBr();
     initTablePesquisaDownload();
     initReplaceSelectAll();
-    initAppendIconFavorites();
     initQuickViewSearch();
     initObserveUrlPage();
     initSlimPro();
     initCheckLoadJqueryUI();
     initQRCodeLib();
     setOnClickExcluirProcBloco();
-    initConfigSEIPro();
     setTimeout(() => { 
+        initConfigSEIPro();
         initRemovePaginacaoAll();
         initPagesInfiniteSearch();
     }, 1000);
     // initReplaceNewIconsBar();
     // observeIfrArvore();
     //checkBlankPageSEI();
-    if (isSEI_5) $.getScript(URL_SPRO+"js/lib/modalLink.js");
+    if (typeof isSEI_5 !== 'undefined' && isSEI_5) $.getScript(URL_SPRO+"js/lib/modalLink.js");
 
     if (typeof NAMESPACE_SPRO !== 'undefined' && NAMESPACE_SPRO != 'SEI Pro Lab') {
         console.log = function() { 
@@ -952,4 +984,18 @@ function initSeiProAll() {
         };
     }
 }
-$(document).ready(function () { initSeiProAll() });
+// Mesma corrida do initSeiPro (ver initSeiProAposFunctions, no sei-pro.js): este arquivo e o
+// sei-functions-pro.js entram por $.getScript e executam na ordem em que terminam de carregar. Medido no
+// SEI 4.1.5: este arquivo, pedido DEPOIS do sei-functions-pro.js, executou antes dele. Nesse caso as
+// guardas typeof abaixo pulam em silencio a caixa de troca de unidade (checkHostLimit), o modalLink do
+// SEI 5 (isSEI_5) e a versao no logo (NAMESPACE_SPRO). Se o sei-functions-pro.js ja chegou, nada muda.
+// O purify.min.js corre do mesmo jeito (init_all.js): sem ele, o htmlPro aborta a insercao -- a barra
+// da pesquisa e os icones de visualizacao rapida sumiam (medido no SEI SP 4.1.5 em 22/10/2026).
+function initSeiProAllAposFunctions(TimeOut = 10000) {
+    if ((typeof checkHostLimit === 'undefined' || typeof DOMPurify === 'undefined') && TimeOut > 0) {
+        setTimeout(function(){ initSeiProAllAposFunctions(TimeOut - 100) }, 100);
+        return;
+    }
+    initSeiProAll();
+}
+$(document).ready(function () { initSeiProAllAposFunctions() });
